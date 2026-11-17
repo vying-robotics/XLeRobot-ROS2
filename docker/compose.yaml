@@ -1,0 +1,23 @@
+# Workstation dev container (ROS 2 Jazzy)
+# Usage from the repo root:
+#   xhost +local:docker            # once per login, for RViz windows
+#   docker compose -f docker/compose.yaml run --rm dev
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xlerobot-bimanual:jazzy-dev
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # build output stays owned by you, not root
+    network_mode: host                            # share network with the Jetson for ROS 2 discovery
+    ipc: host
+    environment:
+      - DISPLAY=${DISPLAY}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - HOME=/tmp                                 # writable home for ~/.ros logs
+    volumes:
+      - ..:/ws                                    # repo is the colcon workspace
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    working_dir: /ws
+    stdin_open: true
+    tty: true

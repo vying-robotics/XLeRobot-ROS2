@@ -1,0 +1,32 @@
+# colcon build output
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Large robot-learning artifacts: keep them out of git (Hugging Face Hub or local storage)
+datasets/
+checkpoints/
+outputs/
+wandb/
+*.mcap
+*.db3
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# LibreOffice lock files
+.~lock.*#
