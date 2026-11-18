@@ -10,6 +10,12 @@ services:
     image: xlerobot-bimanual:jazzy-dev
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # build output stays owned by you, not root
     network_mode: host                            # share network with the Jetson for ROS 2 discovery
+    group_add:
+      - dialout                                   # serial access to the servo boards
+    device_cgroup_rules:
+      - "c 166:* rmw"                             # /dev/ttyACM* (servo boards)
+      - "c 188:* rmw"                             # /dev/ttyUSB* (lidar, IMU adapters)
+      - "c 13:* rmw"                              # /dev/input/* (gamepad for joy_teleop)
     ipc: host
     environment:
       - DISPLAY=${DISPLAY}
@@ -18,6 +24,7 @@ services:
     volumes:
       - ..:/ws                                    # repo is the colcon workspace
       - /tmp/.X11-unix:/tmp/.X11-unix
+      - /dev:/dev                                 # devices + udev names (/dev/xlerobot_left, /dev/leader_left, ...)
     working_dir: /ws
     stdin_open: true
     tty: true

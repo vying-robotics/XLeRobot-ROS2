@@ -1,0 +1,24 @@
+xlerobot_driver:
+  ros__parameters:
+    robot_variant: xlerobot_2wheels
+    robot_id: xlerobot  				# same id as the LeRobot path
+    port1: /dev/xlerobot_left   # udev names, see docs/hardware.md
+    port2: /dev/xlerobot_right
+    mock_hardware: false
+    calibrate_on_connect: false
+    use_head: false        # head motors (IDs 7, 8) not connected
+    wheel_radius: 0.062    # measured, docs/hardware.md
+    wheelbase: 0.505       # measured wheel separation
+    disable_torque_on_disconnect: true
+    arm_p_coefficient: 16
+    max_relative_target_degrees: 15.0
+    state_publish_rate: 15.0
+    command_rate: 30.0
+    cmd_vel_timeout: 0.25
+    max_linear_speed: 0.30
+    max_angular_speed: 1.57
+    joint_states_topic: joint_states
+    joint_command_topic: joint_commands
+    trajectory_command_topic: joint_trajectory
+    cmd_vel_topic: cmd_vel
+    base_velocity_topic: base_velocity

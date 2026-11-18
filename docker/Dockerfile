@@ -15,7 +15,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-slam-toolbox \
       ros-jazzy-robot-localization \
       ros-jazzy-foxglove-bridge \
+      ros-jazzy-joy \
+      python3-pip \
     && rm -rf /var/lib/apt/lists/*
+
+# LeRobot in the same Python as ROS 2, for xlerobot_driver and the leader-arm publisher.
+# CPU-only PyTorch keeps the image smaller: training runs in the workstation's conda env, not here.
+RUN pip install --no-cache-dir --break-system-packages --ignore-installed \
+      --extra-index-url https://download.pytorch.org/whl/cpu \
+      "torch==2.15.0+cpu" "torchvision==0.29.2+cpu" "lerobot[feetech]==0.7.0"
+# --ignore-installed: pip can't uninstall Debian-managed packages (e.g. packaging) that ROS installed; it puts
+# newer copies in /usr/local instead, which take precedence. Checked: rclpy pub/sub, tf2 and sensor_msgs_py work with numpy 2.2.
 
 WORKDIR /ws
 # Source ROS for every user (container runs as host user, see compose.yaml)
