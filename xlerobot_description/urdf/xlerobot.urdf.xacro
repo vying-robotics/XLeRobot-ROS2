@@ -5,11 +5,11 @@
   <!-- Measured on the robot (docs/hardware.md). Values in meters. -->
   <xacro:property name="wheel_radius" value="0.062"/>
   <xacro:property name="wheel_separation" value="0.505"/>
-  <!-- Chassis frame (cart center) relative to base_link. Measured 2026-11-18: cart centerline 0.12 m behind the wheel
+  <!-- Chassis frame (cart center) relative to base_link. Measured: cart centerline 0.12 m behind the wheel
        axle; top-shelf lip 0.765 m above the floor (upstream: 0.15 m and 0.32 m, which put the lip at 0.777 m). -->
   <xacro:property name="wheel_x" value="-0.12"/>
   <xacro:property name="chassis_height" value="0.308"/>
-  <!-- Cart depth, measured 2026-11-18: the top tray's front is 0.027 m ahead of the axle at table height, i.e. 0.147 m
+  <!-- Cart depth, measured: the top tray's front is 0.027 m ahead of the axle at table height, i.e. 0.147 m
        from the cart centerline (rear assumed symmetric). The upstream mesh was 0.325 m deep there, so its depth scale
        (upstream 0.0009) and x offset (upstream -0.01668) are solved to match. -->
   <xacro:property name="cart_half_depth" value="0.147"/>
@@ -18,7 +18,7 @@
   <!-- Caster swivel axes, measured: 0.155 m behind the cart centerline, 0.397 m apart. -->
   <xacro:property name="caster_x" value="0.155"/>
   <xacro:property name="caster_y" value="0.1985"/>
-  <!-- Arm mounts, measured 2026-11-18 from the floor under the axle midpoint. The shoulder-pan axis is centered over
+  <!-- Arm mounts, measured from the floor under the axle midpoint. The shoulder-pan axis is centered over
        each round base coaster's pin. arm_base_z is the bottom of the SO-101 base (= its Base frame origin). -->
   <xacro:property name="arm_pan_x" value="-0.049"/>
   <xacro:property name="arm_pan_y" value="0.1385"/>
