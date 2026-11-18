@@ -21,17 +21,19 @@ Description and meshes come from the XLeRobot repository, [Vector-Wangel/XLeRobo
 | --- | --- |
 | `base_footprint` | Ground, under the wheel axle midpoint (+x forward toward the wheel side, +y left) |
 | `base_link` | Wheel axle midpoint, one wheel radius above the ground |
-| `chassis` | Upstream body frame, turned 180°: 0.15 m behind and 0.32 m above `base_link` |
+| `chassis` | Upstream body frame (cart center), turned 180°: 0.12 m behind and 0.308 m above `base_link` (measured: top-shelf lip at 0.765 m) |
 | `left_wheel` / `right_wheel` | y = +0.2525 m / −0.2525 m. Children of `base_link`, axis +y, so positive velocity drives forward |
-| Arm pan axes (`Rotation_L` / `Rotation_R`) | x ≈ −0.015 m, y = ±0.11 m, z ≈ 0.79 m. At zero, both arms stretch straight forward |
-| Cart front face at table height | x ≈ 0.014 m; casters at x ≈ −0.30 m |
+| `Base` / `Base_2` (arm bases) | Children of `base_link`. Bottom of each base at 0.762 m above the floor (measured) |
+| Arm pan axes (`Rotation_L` / `Rotation_R`) | x = −0.049 m, y = ±0.1385 m (measured: over each base coaster's pin), joint at z ≈ 0.779 m. At zero, both arms stretch straight forward |
+| Cart (measured) | Top tray front at x = +0.027 m (what docks against a table), rear at −0.267 m (assumed symmetric). Caster swivel axes at x = −0.275 m, y = ±0.1985 m. Cart level, lip at 0.765 m |
 | `head_camera_link` | About 1.18 m above the ground, facing forward |
 
 ## Changes from upstream
 
 - `base_link` at the wheel axle midpoint
 - Front flipped to the wheel side: chassis turned 180°, wheels re-parented to `base_link`
-- Arm bases turned to face forward (upstream: sideways)
+- Arm bases turned to face forward (upstream: sideways) and set from measurements; cart center and height measured
+- Cart mesh depth scaled to the measured tray depth; collision boxes and casters set from measurements; a top-tray front wall added to the collisions
 - Wrist-camera links renamed to match the sides: `Left_Arm_Camera` is on the `_L` arm
 
 ## Joint names vs. LeRobot motor names

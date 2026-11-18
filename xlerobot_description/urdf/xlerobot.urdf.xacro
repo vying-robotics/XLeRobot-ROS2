@@ -5,9 +5,26 @@
   <!-- Measured on the robot (docs/hardware.md). Values in meters. -->
   <xacro:property name="wheel_radius" value="0.062"/>
   <xacro:property name="wheel_separation" value="0.505"/>
-  <!-- From the upstream URDF: the chassis frame (cart center) sits 0.15 m behind the wheel axle. -->
-  <xacro:property name="wheel_x" value="-0.15"/>
-  <xacro:property name="chassis_height" value="0.32"/>
+  <!-- Chassis frame (cart center) relative to base_link. Measured 2026-11-18: cart centerline 0.12 m behind the wheel
+       axle; top-shelf lip 0.765 m above the floor (upstream: 0.15 m and 0.32 m, which put the lip at 0.777 m). -->
+  <xacro:property name="wheel_x" value="-0.12"/>
+  <xacro:property name="chassis_height" value="0.308"/>
+  <!-- Cart depth, measured 2026-11-18: the top tray's front is 0.027 m ahead of the axle at table height, i.e. 0.147 m
+       from the cart centerline (rear assumed symmetric). The upstream mesh was 0.325 m deep there, so its depth scale
+       (upstream 0.0009) and x offset (upstream -0.01668) are solved to match. -->
+  <xacro:property name="cart_half_depth" value="0.147"/>
+  <xacro:property name="cart_mesh_scale_x" value="0.000814"/>
+  <xacro:property name="cart_mesh_x" value="-0.01357"/>
+  <!-- Caster swivel axes, measured: 0.155 m behind the cart centerline, 0.397 m apart. -->
+  <xacro:property name="caster_x" value="0.155"/>
+  <xacro:property name="caster_y" value="0.1985"/>
+  <!-- Arm mounts, measured 2026-11-18 from the floor under the axle midpoint. The shoulder-pan axis is centered over
+       each round base coaster's pin. arm_base_z is the bottom of the SO-101 base (= its Base frame origin). -->
+  <xacro:property name="arm_pan_x" value="-0.049"/>
+  <xacro:property name="arm_pan_y" value="0.1385"/>
+  <xacro:property name="arm_base_z" value="0.762"/>
+  <!-- SO-101 geometry: the pan axis is this far ahead of the Base frame origin. -->
+  <xacro:property name="arm_pan_offset" value="0.0452"/>
 
   <link name="base_footprint" />
   <link name="base_link" />
@@ -25,9 +42,9 @@
   </joint>
   <link name="chassis">
     <visual>
-      <origin xyz="-0.01668 0.502 0.515" rpy="1.5708 0 0" />
+      <origin xyz="${cart_mesh_x} 0.502 0.515" rpy="1.5708 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/raskogbody.stl" scale="0.0009 0.001 0.0009" />
+        <mesh filename="package://xlerobot_description/meshes/raskogbody.stl" scale="${cart_mesh_scale_x} 0.001 0.0009" />
       </geometry>
       <material name="chassis_mat">
         <color rgba="0.14902353 0.25098431 0.50196471 1.00000000" />
@@ -42,7 +59,7 @@
     <collision>
       <origin xyz="0 0 0.015" rpy="0 0 0" />
       <geometry>
-        <box size="0.315 0.405 0.59" />
+        <box size="${2*cart_half_depth} 0.405 0.59" />
       </geometry>
     </collision>
     <collision>
@@ -58,19 +75,26 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0.04 0.2 0.34" rpy="0 0 0" />
+      <origin xyz="0 0.2 0.34" rpy="0 0 0" />
       <geometry>
-        <box size="0.24 0.016 0.1" />
+        <box size="${2*cart_half_depth} 0.016 0.1" />
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0.04 -0.2 0.34" rpy="0 0 0" />
+      <origin xyz="0 -0.2 0.34" rpy="0 0 0" />
       <geometry>
-        <box size="0.24 0.016 0.1" />
+        <box size="${2*cart_half_depth} 0.016 0.1" />
+      </geometry>
+    </collision>
+    <!-- Top tray rear and front walls (chassis +x is the robot's rear). The front wall is what docks against a table. -->
+    <collision>
+      <origin xyz="${cart_half_depth - 0.008} 0 0.34" rpy="0 0 0" />
+      <geometry>
+        <box size="0.016 0.4 0.1" />
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0.155 0 0.34" rpy="0 0 0" />
+      <origin xyz="${-(cart_half_depth - 0.008)} 0 0.34" rpy="0 0 0" />
       <geometry>
         <box size="0.016 0.4 0.1" />
       </geometry>
@@ -82,13 +106,13 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0.15 -0.225 -0.35" rpy="0 0 0" />
+      <origin xyz="${caster_x} -${caster_y} -0.35" rpy="0 0 0" />
       <geometry>
         <sphere radius="0.02" />
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0.15 0.225 -0.35" rpy="0 0 0" />
+      <origin xyz="${caster_x} ${caster_y} -0.35" rpy="0 0 0" />
       <geometry>
         <sphere radius="0.02" />
       </geometry>
@@ -101,9 +125,9 @@
   </link>
   <link name="chassis_geom_1">
     <visual>
-      <origin xyz="-0.01668 0.502 0.515" rpy="1.5708 0 0" />
+      <origin xyz="${cart_mesh_x} 0.502 0.515" rpy="1.5708 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/raskogwheel1.stl" scale="0.0009 0.001 0.0009" />
+        <mesh filename="package://xlerobot_description/meshes/raskogwheel1.stl" scale="${cart_mesh_scale_x} 0.001 0.0009" />
       </geometry>
       <material name="chassis_geom_1_mat">
         <color rgba="0.50196471 0.50196471 0.50196471 1.00000000" />
@@ -117,9 +141,9 @@
   </link>
   <link name="chassis_geom_2">
     <visual>
-      <origin xyz="-0.01668 0.502 0.515" rpy="1.5708 0 0" />
+      <origin xyz="${cart_mesh_x} 0.502 0.515" rpy="1.5708 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/raskogwheel2.stl" scale="0.0009 0.001 0.0009" />
+        <mesh filename="package://xlerobot_description/meshes/raskogwheel2.stl" scale="${cart_mesh_scale_x} 0.001 0.0009" />
       </geometry>
       <material name="chassis_geom_2_mat">
         <color rgba="0.10196471 0.10196471 0.10196471 1.00000000" />
@@ -978,10 +1002,10 @@
     <limit effort="0" velocity="0" />
   </joint>
   <joint name="fixed_Base" type="fixed">
-    <parent link="chassis" />
+    <parent link="base_link" />
     <child link="Base" />
-    <!-- Arm base turned to face forward (out over the wheels); mount point from upstream, not measured yet. -->
-    <origin xyz="-0.09 -0.11 0.395" rpy="0 0 ${-pi/2}" />
+    <!-- Left arm, facing forward (out over the wheels). -->
+    <origin xyz="${arm_pan_x - arm_pan_offset} ${arm_pan_y} ${arm_base_z - wheel_radius}" rpy="0 0 ${pi/2}" />
   </joint>
   <joint name="fixed_Base_geom_1" type="fixed">
     <parent link="Base" />
@@ -1072,9 +1096,10 @@
     <origin xyz="0 0 0" rpy="0 0 0" />
   </joint>
   <joint name="fixed_Base_2" type="fixed">
-    <parent link="chassis" />
+    <parent link="base_link" />
     <child link="Base_2" />
-    <origin xyz="-0.09 0.11 0.395" rpy="0 0 ${-pi/2}" />
+    <!-- Right arm, facing forward. -->
+    <origin xyz="${arm_pan_x - arm_pan_offset} ${-arm_pan_y} ${arm_base_z - wheel_radius}" rpy="0 0 ${pi/2}" />
   </joint>
   <joint name="fixed_Base_2_geom_1" type="fixed">
     <parent link="Base_2" />
