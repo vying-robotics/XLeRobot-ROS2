@@ -3,7 +3,7 @@
 <package format="3">
   <name>xlerobot_description</name>
   <version>0.0.0</version>
-  <description>XLeRobot (2-wheel) URDF/xacro with cameras, lidar and IMU; ros2_control tags</description>
+  <description>XLeRobot (2-wheel) URDF/xacro: differential-drive base, two SO-101 arms, head and cameras</description>
   <maintainer email="vincent@vincenty.ing">Vincent Ying</maintainer>
   <license>Apache-2.0</license>
 
