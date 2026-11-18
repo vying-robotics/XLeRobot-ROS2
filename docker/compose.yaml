@@ -12,10 +12,12 @@ services:
     network_mode: host                            # share network with the Jetson for ROS 2 discovery
     group_add:
       - dialout                                   # serial access to the servo boards
+      - video                                     # USB cameras (/dev/video*, /dev/cam_*)
     device_cgroup_rules:
       - "c 166:* rmw"                             # /dev/ttyACM* (servo boards)
       - "c 188:* rmw"                             # /dev/ttyUSB* (lidar, IMU adapters)
       - "c 13:* rmw"                              # /dev/input/* (gamepad for joy_teleop)
+      - "c 81:* rmw"                              # /dev/video* (USB cameras)
     ipc: host
     environment:
       - DISPLAY=${DISPLAY}
