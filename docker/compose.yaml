@@ -25,6 +25,7 @@ services:
       - ..:/ws                                    # repo is the colcon workspace
       - /tmp/.X11-unix:/tmp/.X11-unix
       - /dev:/dev                                 # devices + udev names (/dev/xlerobot_left, /dev/leader_left, ...)
+      - ${HOME}/.cache/huggingface/lerobot:/tmp/.cache/huggingface/lerobot   # Sharing LeRobot calibration with conda
     working_dir: /ws
     stdin_open: true
     tty: true

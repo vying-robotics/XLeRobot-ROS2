@@ -15,27 +15,35 @@ Description and meshes come from the XLeRobot repository, [Vector-Wangel/XLeRobo
 
 ## Frames
 
+**Front (+x) is the wheel side.** The arms face out over the wheels, as in XLeRobot's 0.4.0 dual-wheel release (2025-12-02). The cart and its casters are behind the axle.
+
 | Frame | Position (zero joint angles) |
 | --- | --- |
-| `base_footprint` | Ground, under the wheel axle midpoint (+x forward, +y left) |
+| `base_footprint` | Ground, under the wheel axle midpoint (+x forward toward the wheel side, +y left) |
 | `base_link` | Wheel axle midpoint, one wheel radius above the ground |
-| `chassis` | Upstream body frame: 0.15 m forward and 0.32 m above `base_link` |
-| `left_wheel` / `right_wheel` | y = +0.2525 m / −0.2525 m |
-| `head_camera_link` | About 1.18 m above the ground |
+| `chassis` | Upstream body frame, turned 180°: 0.15 m behind and 0.32 m above `base_link` |
+| `left_wheel` / `right_wheel` | y = +0.2525 m / −0.2525 m. Children of `base_link`, axis +y, so positive velocity drives forward |
+| Arm pan axes (`Rotation_L` / `Rotation_R`) | x ≈ −0.015 m, y = ±0.11 m, z ≈ 0.79 m. At zero, both arms stretch straight forward |
+| Cart front face at table height | x ≈ 0.014 m; casters at x ≈ −0.30 m |
+| `head_camera_link` | About 1.18 m above the ground, facing forward |
+
+## Changes from upstream
+
+- `base_link` at the wheel axle midpoint
+- Front flipped to the wheel side: chassis turned 180°, wheels re-parented to `base_link`
+- Arm bases turned to face forward (upstream: sideways)
+- Wrist-camera links renamed to match the sides: `Left_Arm_Camera` is on the `_L` arm
 
 ## Joint names vs. LeRobot motor names
 
-URDF keeps the upstream joint names. **The `_L` / `_R` suffixes look swapped relative to the robot's own left and right**:
+URDF keeps the upstream joint names. With the wheel side as the front, **`_L` is on the robot's left** (y = +0.11 m) and `_R` on its right.
 
-- `_L` chain is mounted at y = −0.11 m (robot's right) and carries `Right_Arm_Camera`;
-- `_R` chain is mounted at y = +0.11 m (robot's left) and carries `Left_Arm_Camera`.
+Whether LeRobot's `left_arm` (bus 1) is this physical left arm depends on the wiring: confirm it on the robot. Move one arm, then compare with the RViz sliders or the sim.
 
-Confirm on the robot before wiring ros2_control: move a slider in RViz and compare with the physical arm.
-
-| LeRobot motor (`xlerobot_2wheels`) | Bus / ID | URDF joint (to verify) |
+| LeRobot motor (`xlerobot_2wheels`) | Bus / ID | URDF joint (expected, to verify) |
 | --- | --- | --- |
-| `left_arm_shoulder_pan` … `left_arm_gripper` | Bus 1 / 1–6 | `Rotation_R`, `Pitch_R`, `Elbow_R`, `Wrist_Pitch_R`, `Wrist_Roll_R`, `Jaw_R` |
-| `right_arm_shoulder_pan` … `right_arm_gripper` | Bus 2 / 1–6 | `Rotation_L`, `Pitch_L`, `Elbow_L`, `Wrist_Pitch_L`, `Wrist_Roll_L`, `Jaw_L` |
+| `left_arm_shoulder_pan` … `left_arm_gripper` | Bus 1 / 1–6 | `Rotation_L`, `Pitch_L`, `Elbow_L`, `Wrist_Pitch_L`, `Wrist_Roll_L`, `Jaw_L` |
+| `right_arm_shoulder_pan` … `right_arm_gripper` | Bus 2 / 1–6 | `Rotation_R`, `Pitch_R`, `Elbow_R`, `Wrist_Pitch_R`, `Wrist_Roll_R`, `Jaw_R` |
 | `head_motor_1`, `head_motor_2` | Bus 1 / 7, 8 | `head_pan_joint`, `head_tilt_joint` |
 | `base_left_wheel`, `base_right_wheel` | Bus 2 / 9, 10 | `left_wheel_joint`, `right_wheel_joint` |
 
