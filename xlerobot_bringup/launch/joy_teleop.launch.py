@@ -37,6 +37,8 @@ def generate_launch_description() -> LaunchDescription:
         [
             DeclareLaunchArgument("namespace", default_value=""),
             DeclareLaunchArgument("mock_hardware", default_value="false"),
+            DeclareLaunchArgument("use_driver", default_value="true",
+                                  description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, takes joint_commands)"),
             DeclareLaunchArgument("robot_variant", default_value="xlerobot_2wheels"),
             DeclareLaunchArgument("robot_id", default_value="xlerobot"),
             DeclareLaunchArgument("calibrate_on_connect", default_value="false"),
@@ -50,6 +52,7 @@ def generate_launch_description() -> LaunchDescription:
             Node(
                 package="xlerobot_driver",
                 executable="xlerobot_driver",
+                condition=IfCondition(LaunchConfiguration("use_driver")),
                 namespace=namespace,
                 parameters=[
                     driver_config,
