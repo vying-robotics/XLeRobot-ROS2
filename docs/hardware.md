@@ -122,22 +122,17 @@ Identical camera modules often report the same serial or none. Then match the ph
 sudo nano /etc/udev/rules.d/99-xlerobot.rules
 ```
 
-Port-based (usual for these modules), using each camera's `ID_PATH` from step 1:
+The kit's cameras (`05a3:9230`) all report the same serial, `USB2.0_CAM1`. Keep the three on one USB hub that travels with the robot, each in its own hub port, and match the **hub port number** at the end of `ID_PATH` (`…-usb-0:2.3:1.0` = hub port 3). Here: head = hub port 2, left wrist = 1, right wrist = 3. The hub can then go into any port, on the workstation or the Jetson:
 
 ```
-# Cameras: ATTR{index}=="0" picks the image node, not the metadata node.
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_PATH}=="PATH_HEAD",        SYMLINK+="cam_head",        GROUP="video", MODE="0660"
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_PATH}=="PATH_LEFT_WRIST",  SYMLINK+="cam_left_wrist",  GROUP="video", MODE="0660"
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_PATH}=="PATH_RIGHT_WRIST", SYMLINK+="cam_right_wrist", GROUP="video", MODE="0660"
+# Cameras: ATTR{index}=="0" picks the image node, not the metadata node. RUN sets 60 Hz flicker filtering
+# (power_line_frequency=1 for 50 Hz mains) and a fixed 30 fps, so the frame rate doesn't drop in dim light
+SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.2:1.0", SYMLINK+="cam_head",        GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
+SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.1:1.0", SYMLINK+="cam_left_wrist",  GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
+SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.3:1.0", SYMLINK+="cam_right_wrist", GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
 ```
 
-If the serials are unique, match them instead, so any port works:
-
-```
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ATTRS{idVendor}=="VID", ATTRS{idProduct}=="PID", ATTRS{serial}=="SERIAL_HEAD", SYMLINK+="cam_head", GROUP="video", MODE="0660"
-```
-
-USB paths differ between computers: write separate rules on each computer the cameras plug into.
+To tell identical cameras apart, plug them in one at a time, or grab a frame from each and check its view. Cameras with unique serials can match `ATTRS{serial}` instead, so any port works.
 
 ### 3. Apply and check
 
@@ -168,12 +163,12 @@ These three cameras are the policy cameras for teleoperation, recording and trai
 | --- | --- |
 | Model | WowRobo 2 MP USB camera module for SO-ARM100/101 (the same module for the head and both wrists) |
 | Specs | 2 MP, 30 fps, UVC (no driver needed), 3 m cable ([OpenELAB listing](https://openelab.com/products/wowrobo-robotics-2mp-usb-camera)) |
-| Field of view | Not published. Measure it (below); the sim uses a 70° vertical placeholder |
+| Field of view | Not published. Measured at 640 × 480: about **85° horizontal × 69° vertical** (focal length ~349 px), with no visible distortion across the middle of the image. The sim uses 69° vertical |
 | Recording mode | 640 × 480, MJPG, 30 fps. MJPG keeps three cameras within USB 2.0 bandwidth |
 | Names | LeRobot keys `head`, `left_wrist`, `right_wrist`; udev names `/dev/cam_head`, `/dev/cam_left_wrist`, `/dev/cam_right_wrist`; the same names in the sim |
 | Head camera angle | Fixed about **55° down**, facing forward. With head disabled in LeRobot (`use_head=false`), set it with `tools/set_head.py --tilt 55`: the servos hold until the power is cut. In sim, head camera set at 55 degrees centers grippers and box at the docked table |
 
-**Measure the field of view:** point the camera straight at a wall from a measured distance `D`, and mark the left and right edges of the image on the wall (width `W`) and the top and bottom (height `H`). Horizontal FOV = 2·atan(W / 2D), vertical FOV = 2·atan(H / 2D). Use the 640 × 480 recording mode: lower modes can crop the sensor.
+**How it was measured:** a ruler square to camera at a measured distance `D` (28 cm), across the middle of a 640 × 480 frame. Focal length `f` = pixels per cm along the ruler × `D` (12.46 px/cm × 28 cm = 349 px); horizontal FOV = 2·atan(320 / f), vertical FOV = 2·atan(240 / f). Use the 640 × 480 recording mode: other modes can crop the sensor
 
 ## Robot layout
 
