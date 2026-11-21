@@ -171,7 +171,7 @@ These three cameras are the policy cameras for teleoperation, recording and trai
 | Field of view | Not published. Measure it (below); the sim uses a 70° vertical placeholder |
 | Recording mode | 640 × 480, MJPG, 30 fps. MJPG keeps three cameras within USB 2.0 bandwidth |
 | Names | LeRobot keys `head`, `left_wrist`, `right_wrist`; udev names `/dev/cam_head`, `/dev/cam_left_wrist`, `/dev/cam_right_wrist`; the same names in the sim |
-| Head camera angle | Fixed about **55° down** (the head servos are disconnected, so nothing holds the tilt: lock it mechanically). In the sim, 55° centers the grippers and the box at the docked table |
+| Head camera angle | Fixed about **55° down**, facing forward. With head disabled in LeRobot (`use_head=false`), set it with `tools/set_head.py --tilt 55`: the servos hold until the power is cut. In sim, head camera set at 55 degrees centers grippers and box at the docked table |
 
 **Measure the field of view:** point the camera straight at a wall from a measured distance `D`, and mark the left and right edges of the image on the wall (width `W`) and the top and bottom (height `H`). Horizontal FOV = 2·atan(W / 2D), vertical FOV = 2·atan(H / 2D). Use the 640 × 480 recording mode: lower modes can crop the sensor.
 
