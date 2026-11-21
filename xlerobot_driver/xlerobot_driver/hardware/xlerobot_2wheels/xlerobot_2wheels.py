@@ -404,6 +404,10 @@ class XLerobot2Wheels(Robot):
         left_wheel_speed = (x - theta_rad * wheelbase / 2) / wheel_radius
         right_wheel_speed = (x + theta_rad * wheelbase / 2) / wheel_radius
 
+        # Left wheel motor is mounted mirrored relative to right, so its raw command needs inverting
+        # (as in upstream XLeRobot)
+        left_wheel_speed = -left_wheel_speed
+
         # Convert wheel speeds from rad/s to deg/s.
         left_wheel_degps = left_wheel_speed * (180.0 / np.pi)
         right_wheel_degps = right_wheel_speed * (180.0 / np.pi)
@@ -450,8 +454,8 @@ class XLerobot2Wheels(Robot):
         if wheelbase is None:
             wheelbase = self.config.wheelbase
 
-        # Convert each raw command back to an angular speed in deg/s.
-        left_degps = self._raw_to_degps(left_wheel_speed)
+        # Convert each raw command back to angular speed in deg/s (left wheel mirrored, see _body_to_wheel_raw)
+        left_degps = -self._raw_to_degps(left_wheel_speed)
         right_degps = self._raw_to_degps(right_wheel_speed)
 
         # Convert from deg/s to rad/s.

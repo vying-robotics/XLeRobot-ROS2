@@ -1,7 +1,8 @@
-xlerobot_driver is adapted from XLeRobot-ROS2 (https://github.com/Raibek885/XLeRobot-ROS2), commit 085ff99 2026-06-28, licensed under the Apache License 2.0 (see LICENSE).
+xlerobot_driver is adapted from XLeRobot-ROS2 (https://github.com/Raibek885/XLeRobot-ROS2), commit 085ff99 2026-06-28
 
-XLeRobot-ROS2's design is in turn based on so101-ros-physical-ai (https://github.com/legalaspro/so101-ros-physical-ai), a ROS 2 stack for SO-101 leader/follower arms (Feetech driver, bringup, teleop), also licensed under the Apache License 2.0. XLeRobot-ROS2 adapted it for XLeRobot's dual arms, head and mobile base.
+XLeRobot-ROS2's design is in turn based on so101-ros-physical-ai (https://github.com/legalaspro/so101-ros-physical-ai), a ROS 2 stack for SO-101 leader/follower arms (Feetech driver, bringup, teleop). XLeRobot-ROS2 adapted it for XLeRobot's dual arms, head, and mobile base
 
 Local changes for this project:
 - use_head option in the bundled 2-wheel hardware class (head motors 7/8 optional)
 - wheel_radius / wheelbase / use_head driver parameters
+- left wheel direction inverted in bundled 2-wheel class, as in upstream XLeRobot (mirrored wheel motor)

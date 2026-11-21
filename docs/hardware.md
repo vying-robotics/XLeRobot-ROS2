@@ -156,7 +156,7 @@ Check each saved image shows the view its name says. If a camera times out with 
 | --- | --- | --- |
 | Wheel radius | 0.05 m | 0.062 |
 | Wheel separation | 0.60 m | 0.505 |
-| Left wheel direction sign | -1 | TODO |
+| Left wheel direction sign | -1 | -1 (verified mirrored left wheel motor) |
 
 ## Cameras
 
