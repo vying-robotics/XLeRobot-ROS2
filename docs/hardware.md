@@ -16,134 +16,62 @@ From XLeRobot's `software/src/robots/xlerobot_2wheels` robot class. Use these ID
 - The wheel motors run in velocity mode. LeRobot's 2-wheel class switches them itself.
 - The head servos (IDs 7, 8) are left disconnected: the head stays fixed. Their two extension cables were the reversed type (data and ground swapped) and are not used. The top head servo is dead (no LED even on its own).
 - With the head disconnected, run LeRobot with `--robot.use_head=false`. This option was added locally to `XLeRobot/software/src/robots/xlerobot_2wheels/` (uncommitted change in the XLeRobot clone); without it, connecting fails with "Missing motor IDs: 7, 8".
-- `/dev/ttyACM*` names can swap between boots or replugs. Use the stable names from [udev rules](#udev-rules-stable-names-for-the-servo-boards) instead.
+- `/dev/ttyACM*` names can swap between boots or replugs. Use the stable names from [udev rules](#udev-rules-stable-device-names) instead
 
-## udev rules: stable names for the servo boards
+## udev rules: stable device names
 
-Linux names USB serial devices `/dev/ttyACM0`, `/dev/ttyACM1`, … in the order they are plugged in, so the left and right boards can swap after a reboot or replug. A udev rule gives each board a fixed name based on its USB serial number.
+Linux names USB devices `/dev/ttyACM0`, `/dev/video0`, … in plug-in order, so the boards and cameras can swap after a reboot or replug. [`hardware/udev/99-xlerobot.rules`](../hardware/udev/99-xlerobot.rules) gives each one a fixed name:
 
-| Board | Stable name |
-| --- | --- |
-| Bus 1: left arm + head | `/dev/xlerobot_left` |
-| Bus 2: right arm + wheels | `/dev/xlerobot_right` |
-| Left leader arm | `/dev/leader_left` |
-| Right leader arm | `/dev/leader_right` |
+| Device | Stable name | Matched by |
+| --- | --- | --- |
+| Bus 1 board: left arm + head | `/dev/xlerobot_left` (LeRobot `port1`) | USB serial |
+| Bus 2 board: right arm + wheels | `/dev/xlerobot_right` (LeRobot `port2`) | USB serial |
+| Leader arm boards | `/dev/leader_left`, `/dev/leader_right` | USB serial (added once set up) |
+| Left wrist camera (`_L` arm) | `/dev/cam_left_wrist` | Camera hub port 1 |
+| Head camera | `/dev/cam_head` | Camera hub port 2 |
+| Right wrist camera (`_R` arm) | `/dev/cam_right_wrist` | Camera hub port 3 |
 
-Set this up on every computer the boards plug into.
+The rules also let the `dialout` and `video` groups open the devices, stop ModemManager from probing the boards, and set the cameras to 60 Hz flicker filtering and a fixed 30 fps. **The board serials are specific to this robot**
 
-### 1. Read each board's IDs
+### Install
 
-Plug in **one board only**, then:
-
-```bash
-ls /dev/ttyACM*
-udevadm info --query=property --name=/dev/ttyACM0 | grep -E 'ID_VENDOR_ID|ID_MODEL_ID|ID_SERIAL_SHORT|ID_PATH='
-```
-
-Write down `ID_VENDOR_ID`, `ID_MODEL_ID` and `ID_SERIAL_SHORT`, and label the board. Unplug it and repeat for each board.
-
-If two boards report the same serial, or none (some cheap USB-serial chips have no unique serial), use the port-based rule in step 2 instead.
-
-### 2. Create the rules file
+On every computer the robot plugs into, from the repo root:
 
 ```bash
-sudo nano /etc/udev/rules.d/99-xlerobot.rules
-```
-
-Paste this, replacing the vendor ID, product ID and serials with your values from step 1:
-
-```
-# XLeRobot servo boards. 1a86/55d3 is an example (WCH CH343 USB-serial chip): use your own IDs.
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="SERIAL_LEFT",         SYMLINK+="xlerobot_left",  GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="SERIAL_RIGHT",        SYMLINK+="xlerobot_right", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="SERIAL_LEADER_LEFT",  SYMLINK+="leader_left",    GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="SERIAL_LEADER_RIGHT", SYMLINK+="leader_right",   GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
-```
-
-- `GROUP="dialout", MODE="0660"`: users in the `dialout` group can open the boards, so no more `sudo chmod 666` after each replug.
-- `ENV{ID_MM_DEVICE_IGNORE}="1"`: stops ModemManager from probing the boards, which can block `/dev/ttyACM*` for a few seconds after plug-in.
-
-**Port-based alternative** (when serials are missing or identical): match the physical USB port with the `ID_PATH` value from step 1. Each board must then always go into the same USB port.
-
-```
-SUBSYSTEM=="tty", ENV{ID_PATH}=="pci-0000:00:14.0-usb-0:1.2:1.0", SYMLINK+="xlerobot_left", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
-```
-
-### 3. Apply and check
-
-```bash
+sudo cp hardware/udev/99-xlerobot.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
-ls -l /dev/xlerobot_* /dev/leader_*
+ls -l /dev/xlerobot_* /dev/leader_* /dev/cam_*
+id -nG | grep -wE 'dialout|video'   # both needed: sudo usermod -aG dialout,video $USER, then log out and back in
 ```
 
-Each name should point to a `ttyACM` device. Unplug and replug the boards in a different order: the names must still point to the right boards.
+Replug the boards in a different order: the names must still point to the same boards. `lerobot-find-cameras opencv` (lerobot env) saves a test image per camera to check each view.
 
-### 4. Permissions
+### A new or different board
 
-Check that you are in the `dialout` group:
+Plug it in **alone** and read its serial:
 
 ```bash
-id -nG | grep -w dialout
+udevadm info --query=property --name=/dev/ttyACM0 | grep -E 'ID_VENDOR_ID|ID_MODEL_ID|ID_SERIAL_SHORT'
 ```
 
-If not: `sudo usermod -aG dialout $USER`, then log out and back in.
+Put `ID_SERIAL_SHORT` (and vendor / model IDs if different) in that board's line of the rules file, then install again. Boards with no unique serial can match their USB port instead (`ENV{ID_PATH}`, from the same `udevadm info`), and must then always use that port
 
-### 5. Use the stable names
+### Cameras
 
-- LeRobot (2-wheel config): `port1` = `/dev/xlerobot_left`, `port2` = `/dev/xlerobot_right`.
-- Leader arms: `/dev/leader_left` and `/dev/leader_right` for teleoperation.
-- ROS 2: use the same names in the ros2_control hardware configuration.
+The kit's cameras (`05a3:9230`) all report the same serial, so the rules match their port on the USB hub that carries all three: the end of `ID_PATH` (`…-usb-0:2.3:1.0` = hub port 3). The hub can go into any port, on the workstation or the Jetson, but each camera must stay in its hub port. To check which camera is where, look at each one's view (`python tools/focus_camera.py head`, …). If a camera times out with all three streaming, use a hub with its own power supply or lower the frame rate (`CAM_FPS=20` in `training/teleop_leader.sh`).
 
-## udev rules: cameras
+## LeRobot calibration
 
-USB cameras appear as `/dev/video0`, `/dev/video1`, … in plug-in order, and each one creates **two** nodes: the first carries images, the second only metadata. A udev rule gives each camera's image node a fixed name.
+[`hardware/calibration/xlerobot.json`](../hardware/calibration/xlerobot.json) is **this robot's** LeRobot calibration: all 16 servos (arms, wheels, head) for `--robot.id=xlerobot`. **Don't use it on another robot:** run `lerobot-calibrate` there instead
 
-| Camera | Stable name |
-| --- | --- |
-| Head | `/dev/cam_head` |
-| Left wrist (`_L` arm) | `/dev/cam_left_wrist` |
-| Right wrist (`_R` arm) | `/dev/cam_right_wrist` |
-
-### 1. Read each camera's IDs
-
-Plug in **one camera only**, then:
+LeRobot reads it from its cache. On a new computer for this robot (the Jetson):
 
 ```bash
-v4l2-ctl --list-devices                       # sudo apt install v4l-utils if missing
-udevadm info --query=property --name=/dev/video0 | grep -E 'ID_VENDOR_ID|ID_MODEL_ID|ID_SERIAL=|ID_SERIAL_SHORT|ID_PATH='
-v4l2-ctl -d /dev/video0 --list-formats-ext    # check 640x480 MJPG 30 fps is listed
+mkdir -p ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels
+cp hardware/calibration/xlerobot.json ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels/
 ```
 
-Identical camera modules often report the same serial or none. Then match the physical USB port (`ID_PATH`) instead, and always plug each camera into the same port (the same hub port, if you use a hub).
-
-### 2. Add to the rules file
-
-```bash
-sudo nano /etc/udev/rules.d/99-xlerobot.rules
-```
-
-The kit's cameras (`05a3:9230`) all report the same serial, `USB2.0_CAM1`. Keep the three on one USB hub that travels with the robot, each in its own hub port, and match the **hub port number** at the end of `ID_PATH` (`…-usb-0:2.3:1.0` = hub port 3). Here: head = hub port 2, left wrist = 1, right wrist = 3. The hub can then go into any port, on the workstation or the Jetson:
-
-```
-# Cameras: ATTR{index}=="0" picks the image node, not the metadata node. RUN sets 60 Hz flicker filtering
-# (power_line_frequency=1 for 50 Hz mains) and a fixed 30 fps, so the frame rate doesn't drop in dim light
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.2:1.0", SYMLINK+="cam_head",        GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.1:1.0", SYMLINK+="cam_left_wrist",  GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
-SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_VENDOR_ID}=="05a3", ENV{ID_MODEL_ID}=="9230", ENV{ID_PATH}=="*-usb-0:*.3:1.0", SYMLINK+="cam_right_wrist", GROUP="video", MODE="0660", RUN+="/usr/bin/v4l2-ctl -d $devnode -c power_line_frequency=2 -c exposure_dynamic_framerate=0"
-```
-
-To tell identical cameras apart, plug them in one at a time, or grab a frame from each and check its view. Cameras with unique serials can match `ATTRS{serial}` instead, so any port works.
-
-### 3. Apply and check
-
-```bash
-sudo udevadm control --reload-rules && sudo udevadm trigger
-ls -l /dev/cam_*
-id -nG | grep -w video            # if missing: sudo usermod -aG video $USER, then log out and back in
-lerobot-find-cameras opencv       # in the lerobot env; saves a test image per camera
-```
-
-Check each saved image shows the view its name says. If a camera times out with all three running, move it to a different USB controller or lower the frame rate (`CAM_FPS=20` in `training/teleop_leader.sh`).
+After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the head), copy the new file back here, and commit it. Then, remeasure the twin offsets (`tools/read_joints.py` → `src/xlerobot_sim/config/twin_bridge.yaml`): they're only valid for the calibration they were measured with
 
 ## Base geometry (measured)
 
