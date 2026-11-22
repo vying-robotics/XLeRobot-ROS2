@@ -6,3 +6,4 @@ Local changes for this project:
 - use_head option in the bundled 2-wheel hardware class (head motors 7/8 optional)
 - wheel_radius / wheelbase / use_head driver parameters
 - left wheel direction inverted in bundled 2-wheel class, as in upstream XLeRobot (mirrored wheel motor)
+- package.xml: removed the `ament_python` buildtool_depend (not a rosdep key; the build type is set in `<export>`)
