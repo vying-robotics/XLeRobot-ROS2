@@ -14,9 +14,51 @@ From XLeRobot's `software/src/robots/xlerobot_2wheels` robot class. Use these ID
 - **Left and right** are as seen facing the robot's front (the wheel side): bus 1's arm should be the robot's left arm, and wheel 9 the left wheel. If the wiring differs, swap the leader arms' udev names (`/dev/leader_left` ↔ `/dev/leader_right`) so each leader drives the arm on its own side.
 - Servos: Feetech STS3215, scanned at 1 Mbps.
 - The wheel motors run in velocity mode. LeRobot's 2-wheel class switches them itself.
-- The head servos (IDs 7, 8) are left disconnected: the head stays fixed. Their two extension cables were the reversed type (data and ground swapped) and are not used. The top head servo is dead (no LED even on its own).
-- With the head disconnected, run LeRobot with `--robot.use_head=false`. This option was added locally to `XLeRobot/software/src/robots/xlerobot_2wheels/` (uncommitted change in the XLeRobot clone); without it, connecting fails with "Missing motor IDs: 7, 8".
+- The head servos (ID 7 pan, ID 8 tilt) are connected on bus 1 but **not controlled by LeRobot**: head camera stays fixed about 55° down
+    - `tools/calibrate_head.py` calibrates them (stored with the robot's calibration)
+    - `tools/set_head.py --tilt 55` points the head and leaves the servos holding until servo power is cut. Use straight-through servo extension cables only: a reversed-type cable (data and ground swapped) killed the original top head servo.
+- LeRobot runs with `--robot.use_head=false`, which keeps the head out of the observations and actions. That option is a local, uncommitted change in the XLeRobot clone (`software/src/robots/xlerobot_2wheels/`). The LeRobot plugin (`software/plugins/lerobot_robot_xlerobot_2wheels`) links to that folder, so installing the plugin from GitHub gives upstream's code without the option: install it from the local clone instead (on the Jetson, from a copy of it). The ROS 2 driver's bundled robot class has the same option (`use_head: false` in `driver.yaml`).
 - `/dev/ttyACM*` names can swap between boots or replugs. Use the stable names from [udev rules](#udev-rules-stable-device-names) instead
+
+## Wiring and power
+
+Everything runs from one USB-C power bank: UGREEN Nexode 48000 mAh / 300 W (LiFePO4)
+
+```
+                         ┌─ IN/OUT3  USB-C 140 W ─ Jetson AGX Orin (USB-C power input, PD 20 V)
+ Power bank (300 W) ─────┼─ OUT4     USB-C 100 W ─ USB-C→DC cable, 12 V ─ left servo board
+                         |                                                  (bus 1: left arm + head)
+                         ├─ OUT5     USB-C 100 W ─ USB-C→DC cable, 12 V ─ right servo board
+                         |                                                  (bus 2: right arm + wheels)
+                         └─ OUT1     USB-A 22.5 W ─ camera USB hub (power input)
+
+ Jetson USB ─ left servo board, right servo board (data) ─ camera hub (data: head, left wrist, right wrist)
+```
+
+| Bank port | Rating (from the bank's label) | Feeds |
+| --- | --- | --- |
+| IN/OUT3 (USB-C) | 140 W; power bank's **only charging input** | Jetson, into the USB-C power input |
+| OUT4 (USB-C) | 100 W: 20 V ⎓ 5 A, **12 V ⎓ 3 A** | Left servo board via a USB-C-to-DC (5.5 × 2.1 mm, center +) 12 V cable |
+| OUT5 (USB-C) | 100 W: 20 V ⎓ 5 A, **12 V ⎓ 3 A** | Right servo board, same cable type |
+| OUT1 (USB-A) | 22.5 W | Camera hub power (needed: without it camera fails) |
+| OUT2 (USB-A) | 22.5 W | Free |
+
+**Servo power: 12 V straight from the bank.** USB-C-to-DC cables ask the bank for 12 V (USB-C PD), which the STS3215 servos need. Never feed a servo board 15 or 20 V. At 12 V a bank port gives at most 3 A (36 W) per board. In testing (holding both arms straight out, gripper stalls, wheels spinning; `tools/power_check.py` on battery) both boards stayed at 12.0 V with no dropouts. `power_check.py`'s voltage column is reliable; its current column is not (these servos' `Present_Current` reads about one count even when stalled), so the margin to 3 A is unmeasured.
+
+**Order**
+- Power up:
+    1. Servo boards' USB and the camera hub's USB into the Jetson
+    2. Camera hub power (OUT1)
+    3. Servo power (OUT4, OUT5) **last** among the robot's cables
+    4. Then Jetson (IN/OUT3)
+    5. After servo power comes on, set the head again (`tools/set_head.py --tilt 55`): it loses its hold whenever servos lose power
+- Power down:
+    1. Support the arms (they go limp)
+    2. Shut the Jetson down (`sudo poweroff`, wait for its LED to go off)
+    3. Then unplug servo power and the camera hub. The DC plugs can stay in the servo boards.
+- Plug or unplug the servo boards' data cables only with servo power off.
+
+**Charging:** only through IN/OUT3, shut the Jetson down and charge with the robot off. Don't plug a charger into a power bank that is running the robot: the bank may renegotiate all its ports
 
 ## udev rules: stable device names
 
