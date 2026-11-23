@@ -24,6 +24,8 @@ From XLeRobot's `software/src/robots/xlerobot_2wheels` robot class. Use these ID
 
 Everything runs from one USB-C power bank: UGREEN Nexode 48000 mAh / 300 W (LiFePO4)
 
+Power bank placed on bottom shelf, Jetson on on middle shelf: one USB-C power cable runs between them, and the Jetson's USB runs to the servo boards and camera hub stay short
+
 ```
                          ┌─ IN/OUT3  USB-C 140 W ─ Jetson AGX Orin (USB-C power input, PD 20 V)
  Power bank (300 W) ─────┼─ OUT4     USB-C 100 W ─ USB-C→DC cable, 12 V ─ left servo board
@@ -153,6 +155,8 @@ Robot dimensions from the URDF (`base_link` = wheel axle midpoint; +x forward):
 | --- | --- |
 | Cart body | Measured: centerline 0.12 m behind the axle; top tray front at x = +0.027 m (touches a table first when docking); top-shelf lip 0.765 m, level front to back. About 0.47 m wide |
 | Shelves | Trays about 9 cm deep. Floors at about 0.14, 0.41 and 0.69 m; rim tops at about 0.23, 0.50 and 0.78 m |
+| Power bank | Power bank (1.86 kg) in the bottom shelf |
+| Jetson | Jetson AGX Orin on the middle shelf |
 | Front | The wheel side (+x). Caster swivel axes at the rear: x = −0.275 m, 0.397 m apart (measured) |
 | Arm bases | On round coasters at the top shelf's front edge, facing forward over the wheels. Measured: pan axes (over the coaster pins) at x = −0.049, y = ±0.1385; base bottoms at 0.762 m |
 | Head camera | About 1.18 m, on the mast just behind the arms, facing forward |
