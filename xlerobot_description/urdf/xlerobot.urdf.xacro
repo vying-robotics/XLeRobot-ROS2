@@ -419,14 +419,28 @@
       <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" izz="0.1" />
     </inertial>
   </link>
+  <!-- Gripper: XLeRobot soft gripper (Fin Ray fingers).
+        Stock SO-101 jaw meshes are kept without their fingers (*_body.stl);
+          fingers (Fin_Ray_*.stl) and wrist cameras (over the stationary fin, 10 cm behind the tip;
+          fitted to the real wrist image, see xlerobot_sim/scripts/build_mjcf.py)
+        Placed from measurements of the real gripper: see scripts/soft_gripper_meshes.py -->
   <link name="Fixed_Jaw">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_body.stl" />
       </geometry>
       <material name="Fixed_Jaw_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+      </geometry>
+      <material name="Fin_Ray_mat">
+        <color rgba="0.92 0.92 0.88 1.00000000" />
       </material>
     </visual>
     <collision>
@@ -438,7 +452,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_part2.ply.convex.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -467,10 +481,19 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_body.stl" />
       </geometry>
       <material name="Moving_Jaw_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+      </geometry>
+      <material name="Fin_Ray_mat">
+        <color rgba="0.92 0.92 0.88 1.00000000" />
       </material>
     </visual>
     <collision>
@@ -482,13 +505,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_part2.ply.convex.stl" />
-      </geometry>
-    </collision>
-    <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
-      <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_part3.ply.convex.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -753,10 +770,19 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_body.stl" />
       </geometry>
       <material name="Fixed_Jaw_2_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+      </geometry>
+      <material name="Fin_Ray_mat">
+        <color rgba="0.92 0.92 0.88 1.00000000" />
       </material>
     </visual>
     <collision>
@@ -768,7 +794,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_part2.ply.convex.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -797,10 +823,19 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_body.stl" />
       </geometry>
       <material name="Moving_Jaw_2_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+      </geometry>
+      <material name="Fin_Ray_mat">
+        <color rgba="0.92 0.92 0.88 1.00000000" />
       </material>
     </visual>
     <collision>
@@ -812,13 +847,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_part2.ply.convex.stl" />
-      </geometry>
-    </collision>
-    <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
-      <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_part3.ply.convex.stl" />
+        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -1088,7 +1117,7 @@
   <joint name="fixed_Left_Arm_Camera" type="fixed">
     <parent link="Fixed_Jaw" />
     <child link="Left_Arm_Camera" />
-    <origin xyz="0 -0.022 0.05" rpy="1.5707963 0.0000037 -1.5708" />
+    <origin xyz="0.0232 -0.0064 0.0636" rpy="1.5707963 0.0000037 -1.5708" />
   </joint>
   <joint name="fixed_Left_Arm_Camera_geom_1" type="fixed">
     <parent link="Left_Arm_Camera" />
@@ -1182,7 +1211,7 @@
   <joint name="fixed_Right_Arm_Camera" type="fixed">
     <parent link="Fixed_Jaw_2" />
     <child link="Right_Arm_Camera" />
-    <origin xyz="0 -0.021 0.05" rpy="1.5707963 0.0000037 -1.5708" />
+    <origin xyz="0.0232 -0.0064 0.0636" rpy="1.5707963 0.0000037 -1.5708" />
   </joint>
   <joint name="fixed_Right_Arm_Camera_geom_1" type="fixed">
     <parent link="Right_Arm_Camera" />
