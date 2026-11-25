@@ -129,10 +129,12 @@ After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the he
 | --- | --- | --- |
 | Wheel radius | 0.05 m | 0.062 (drive test: 1.00 m commanded → about 1.0 m, no drift) |
 | Wheel separation (physical, between tire centers) | 0.60 m | 0.505 (URDF, sim) |
-| Wheelbase for control and odometry (effective) | | **0.524** (driver, LeRobot scripts) |
+| Wheelbase for control and odometry (effective) | | **0.518** (driver, LeRobot scripts) |
 | Left wheel direction sign | -1 | -1 (verified mirrored left wheel motor) |
 
-Effective wheelbase comes from turning on the spot with a commanded 720 degrees, wheel odometry (with 0.505 m) read 700.6° but robot turned about 675°, so 0.505 × 700.6 / 675 ≈ 0.524 m. Turning wheels scrub sideways, the casters drag, and left wheel's slight inward tilt moves its contact point outward, so the robot turns as if its wheels were wider apart. The sim keeps the physical 0.505 m (no scrub). While turning, the wheel servos also run about 2.7 % below commanded speed (straight driving at 0.10 m/s is exact); closed-loop control corrects that
+Effective wheelbase comes from turning on the spot with a commanded 720 degrees, wheel odometry with 0.524 m, a 360° turn read 350.3° on odometry for about 355° real, so 0.524 × 350.3 / 355 ≈ 0.518 m. Turning wheels scrub sideways and the casters drag, so the robot turns as if its wheels were wider apart. The sim keeps the physical 0.505 m (no scrub)
+
+While turning, wheel servos also run about 2.7 % below commanded speed (straight driving at 0.10 m/s is exact); closed-loop control corrects that
 
 ## Cameras
 

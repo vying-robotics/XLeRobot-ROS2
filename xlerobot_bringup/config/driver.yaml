@@ -8,7 +8,7 @@ xlerobot_driver:
     calibrate_on_connect: false
     use_head: false        # head motors (IDs 7, 8) not connected
     wheel_radius: 0.062    # measured, docs/hardware.md
-    wheelbase: 0.524       # effective, from turn tests (physical separation 0.505, docs/hardware.md)
+    wheelbase: 0.518       # effective: turn tests (docs/hardware.md)
     disable_torque_on_disconnect: true
     arm_p_coefficient: 16
     max_relative_target_degrees: 15.0
