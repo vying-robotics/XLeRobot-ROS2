@@ -43,24 +43,30 @@ Power bank placed on bottom shelf, Jetson on on middle shelf: one USB-C power ca
 | OUT4 (USB-C) | 100 W: 20 V ⎓ 5 A, **12 V ⎓ 3 A** | Left servo board via a USB-C-to-DC (5.5 × 2.1 mm, center +) 12 V cable |
 | OUT5 (USB-C) | 100 W: 20 V ⎓ 5 A, **12 V ⎓ 3 A** | Right servo board, same cable type |
 | OUT1 (USB-A) | 22.5 W | Camera hub power (needed: without it camera fails) |
-| OUT2 (USB-A) | 22.5 W | Free |
+| OUT2 (USB-A) | 22.5 W | Lidar power |
 
 **Servo power: 12 V straight from the bank.** USB-C-to-DC cables ask the bank for 12 V (USB-C PD), which the STS3215 servos need. Never feed a servo board 15 or 20 V. At 12 V a bank port gives at most 3 A (36 W) per board. In testing (holding both arms straight out, gripper stalls, wheels spinning; `tools/power_check.py` on battery) both boards stayed at 12.0 V with no dropouts. `power_check.py`'s voltage column is reliable; its current column is not (these servos' `Present_Current` reads about one count even when stalled), so the margin to 3 A is unmeasured.
 
 **Order**
-- Power up:
-    1. Servo boards' USB and the camera hub's USB into the Jetson
-    2. Camera hub power (OUT1)
-    3. Servo power (OUT4, OUT5) **last** among the robot's cables
-    4. Then Jetson (IN/OUT3)
-    5. After servo power comes on, set the head again (`tools/set_head.py --tilt 55`): it loses its hold whenever servos lose power
+- Power up, **with the bank switched off**:
+    1. Plug in servo boards', camera hub's and lidar's USB data cables into the Jetson
+    2. Plug in power cables into the bank: 
+        - OUT1: camera hub
+        - OUT2: lidar
+        - IN/OUT3: Jetson
+        - OUT4: Left servo board
+        - OUT5: Right servo board
+    3. **Then switch the bank on**: every port negotiates output once, together
+    4. Check the servo supply: `python3 tools/check_voltage.py` (both follower boards ~12 V); `teleop_leader.sh` and `record_real.sh` run it too
+    5. Set the head again (`tools/set_head.py --tilt 55`): loses its hold whenever servos lose power
+- **Never plug or unplug anything on the bank while it runs the robot.** The power bank renegotiates every port when a device is connected
 - Power down:
     1. Support the arms (they go limp)
     2. Shut the Jetson down (`sudo poweroff`, wait for its LED to go off)
     3. Then unplug servo power and the camera hub. The DC plugs can stay in the servo boards.
 - Plug or unplug the servo boards' data cables only with servo power off.
 
-**Charging:** only through IN/OUT3, shut the Jetson down and charge with the robot off. Don't plug a charger into a power bank that is running the robot: the bank may renegotiate all its ports
+**Charging:** only through IN/OUT3, shut Jetson down and charge with the robot off
 
 ## udev rules: stable device names
 
