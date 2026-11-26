@@ -327,9 +327,9 @@ class XLerobot2Wheels(Robot):
         for name in self.base_motors:
             self.bus2.write("Operating_Mode", name, OperatingMode.VELOCITY.value)
 
-
-        self.bus1.enable_torque()
-        self.bus2.enable_torque()
+        # Retry: single garbled reply (timeout or checksum error) right after power-up aborts the driver
+        self.bus1.enable_torque(num_retry=3)
+        self.bus2.enable_torque(num_retry=3)
 
 
     def setup_motors(self) -> None:
