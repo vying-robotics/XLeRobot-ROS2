@@ -1,0 +1,47 @@
+# xlerobot_navigation
+
+Navigation for XLeRobot's differential-drive base: sensors (RPLIDAR A2M12, two ZED X Minis), wheel odometry, and SLAM mapping with slam_toolbox
+
+## Build (on Jetson, from the repo root)
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/zed_ws/install/setup.bash      # only needed for zed.launch.py
+colcon build --symlink-install --packages-up-to xlerobot_navigation
+source install/setup.bash
+```
+
+`zed_wrapper` is not in `package.xml`: not available through rosdep, built from source in `~/zed_ws`
+(zed-ros2-wrapper on top of ZED SDK 5.6)
+
+## Launch files
+
+| Launch | Starts |
+| --- | --- |
+| `lidar.launch.py` | RPLIDAR on `/dev/rplidar` at 256000 baud, Standard mode → `/scan` (frame `lidar_link`, ~10 Hz, 360 beams). `filter:=true` adds `/scan_filtered` with the robot masked (`config/lidar_filter.yaml`) |
+| `zed.launch.py` | Both ZEDs by serial number: `zed_front` (4 mm, 53676806) and `zed_rear` (2.2 mm, 56608510, starts 10 s later). `front:=false` / `rear:=false` start one. Their own tracking and TF are off (`config/zed_override.yaml`); images and depth are published at 960 × 600 |
+| `robot.launch.py` | URDF (robot_state_publisher), xlerobot_driver with gamepad teleop (`teleop:=false`: driver only), wheel odometry (`odom` → `base_footprint`), and the sensor mounts (`config/sensor_mounts.yaml`). Arm trajectory macro is off. `mock_hardware:=true` runs without hardware |
+| `mapping.launch.py` | `robot.launch.py` + `lidar.launch.py` + slam_toolbox (online async, `config/slam_toolbox.yaml`). Maps from `/scan_filtered` (robot masked) by default; `filter:=false` uses the raw `/scan` |
+
+TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) → `base_link` → URDF links, `lidar_link`,
+`zed_front_camera_link`, `zed_rear_camera_link` → ZED frames (from each camera's own robot_state_publisher).
+
+## Build a map
+
+1. Power up as in `docs/hardware.md` (all cables in with the bank off, then bank on), arms resting, grippers empty
+2. Start mapping with one of:
+   - Gamepad (Xbox, `xlerobot_bringup/config/joy_teleop.yaml`): `ros2 launch xlerobot_navigation mapping.launch.py`
+   - Keyboard: `ros2 launch xlerobot_navigation mapping.launch.py teleop:=false`, and in a second terminal `ros2 run teleop_twist_keyboard teleop_twist_keyboard`. Press `z` / `c` a few times first to slow to about 0.15 m/s and 0.5 rad/s
+3. Drive slowly through every room and back to the start, so the loop closes
+   - Gamepad: hold A to drive
+   - Keyboard: hold a key to drive (`i` forward, `,` back, `j` / `l` turn). Releasing it stops the wheels within 0.25 s (driver's `cmd_vel_timeout`), `k` stops at once. Expect a short stutter when a key is first pressed (keyboard repeat delay)
+4. In second terminal:
+    1. `mkdir -p ~/maps`
+    2. `ros2 run nav2_map_server map_saver_cli -f ~/maps/home`
+    3. Copy `home.yaml` and `home.pgm` into `maps/`
+
+Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserScan `/scan`, TF
+
+## Stopping
+
+Stop launches with Ctrl+C. Never `kill -9` a ZED process: a capture killed that way leaves NVIDIA's camera service broken ("Connecting to nvargus-daemon failed"), and then no ZED opens until `sudo systemctl restart nvargus-daemon` or a reboot

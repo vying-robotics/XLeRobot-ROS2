@@ -1,0 +1,18 @@
+# Masks robot out of lidar scan: points inside the box are dropped (/scan -> /scan_filtered).
+# Box = robot's footprint in base_link (needs TF from robot.launch.py): cart x -0.267..+0.027 (docs/hardware.md),
+#   wheels to x +0.062 and y +-0.27, plus ~1 cm.
+# Lidar sits inside the cart (x -0.018), so everything it sees inside this box is the robot
+lidar_filter:
+  ros__parameters:
+    filter1:
+      name: robot_footprint
+      type: laser_filters/LaserScanBoxFilter
+      params:
+        box_frame: base_link
+        min_x: -0.28
+        max_x: 0.07
+        min_y: -0.28
+        max_y: 0.28
+        min_z: -0.1
+        max_z: 0.6
+        invert: false
