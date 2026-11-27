@@ -20,8 +20,11 @@
 #          base (76 mm, fits the 3x3 in block) 0.65 cm behind the front (wheel-side) rim -> centre x = 0.027 - 0.0065 - 0.038;
 #          block top flush with the bottom rim (~0.23 m);
 #          scan plane ~3 cm above the lidar's base
-#   Lidar yaw: bottle 1 m straight ahead (centred between the wheels by eye) appeared at -93 deg in lidar_link
-#          yaw +93 deg; +-3 deg from bottle placement
-lidar_link:            {x: -0.018, y: 0.0, z: 0.198, roll: 0.0, pitch: 0.0, yaw: 1.623}
+#   Lidar yaw: +179 deg for Slamtec sllidar_ros2 driver (lidar.launch.py). 
+#          From a recorded mapping run: yaw that makes the wheel-odometry-only map sharpest
+#          (single clear minimum; 93 deg smeared room into a blob) and
+#          gives straight walls when replayed through slam_toolbox. The earlier +93 deg
+#          rplidar_ros counts scan angles from different zero (bottle 1 m ahead at -93 deg)
+lidar_link:            {x: -0.018, y: 0.0, z: 0.198, roll: 0.0, pitch: 0.0, yaw: 3.124}
 zed_front_camera_link: {x:  0.003, y: 0.0, z: 0.438, roll: 0.0, pitch: 0.0, yaw: 0.0}
 zed_rear_camera_link:  {x: -0.243, y: 0.0, z: 0.440, roll: 0.0, pitch: 0.0, yaw: 3.14159}
