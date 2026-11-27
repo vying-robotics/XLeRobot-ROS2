@@ -37,6 +37,7 @@ def generate_launch_description():
                 "serial_number": serial,
                 "publish_tf": "false",
                 "publish_map_tf": "false",
+                "publish_imu_tf": "true",   # camera -> IMU frame, needed to fuse gyro (EKF)
                 "ros_params_override_path": override,
             }.items(),
             condition=IfCondition(LaunchConfiguration(name.removeprefix("zed_"))),

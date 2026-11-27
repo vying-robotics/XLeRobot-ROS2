@@ -1,0 +1,35 @@
+# robot_localization EKF: wheel odometry + front ZED gyro -> odom -> base_footprint (robot.launch.py ekf:=true)
+# Wheels give forward speed and turn rate.
+# ZED X Mini IMU (zed_front_imu_link, ~200 Hz) gives a turn rate that doesn't slip, 
+#   so it dominates yaw (gyro covariance ~6e-6 vs wheels 0.01)
+# 2D: z, roll, pitch ignored
+ekf_filter_node:
+  ros__parameters:
+    frequency: 30.0
+    two_d_mode: true
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # Wheel odometry (scripts/wheel_odometry.py, publish_tf false): vx, vy (always ~0: no sideways motion), vyaw
+    odom0: /odom
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom0_differential: false
+    odom0_queue_size: 10
+
+    # Front ZED gyro: turn rate only (no absolute yaw: no magnetometer indoors)
+    imu0: /zed_front/zed_node/imu/data
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_differential: false
+    imu0_remove_gravitational_acceleration: true
+    imu0_queue_size: 50

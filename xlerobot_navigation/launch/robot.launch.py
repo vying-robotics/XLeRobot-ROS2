@@ -4,6 +4,7 @@
     ros2 launch xlerobot_navigation robot.launch.py                      # real robot, gamepad driving (hold A)
     ros2 launch xlerobot_navigation robot.launch.py teleop:=false        # driver only (Nav2 / keyboard sends cmd_vel)
     ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
+    ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused in an EKF (config/ekf.yaml)
 
 Arms are not commanded here; trajectory macro is off so no gamepad button can move them
 """
@@ -15,7 +16,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -35,11 +36,13 @@ def generate_launch_description():
     mounts = yaml.safe_load((share / "config" / "sensor_mounts.yaml").read_text())
     mock = LaunchConfiguration("mock_hardware")
     teleop = LaunchConfiguration("teleop")
+    ekf = LaunchConfiguration("ekf")
 
     driver_args = {"mock_hardware": mock, "enable_macro": "false"}.items()
     actions = [
         DeclareLaunchArgument("mock_hardware", default_value="false"),
         DeclareLaunchArgument("teleop", default_value="true", description="gamepad teleop (false: driver only)"),
+        DeclareLaunchArgument("ekf", default_value="false", description="fuse the front ZED gyro (EKF publishes odom TF)"),
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -56,7 +59,13 @@ def generate_launch_description():
             output="screen",
             condition=UnlessCondition(teleop),
         ),
-        Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen"),
+        # With EKF, it publishes odom -> base_footprint and wheel odometry only publishes /odom
+        Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
+             parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}]),
+        Node(package="robot_localization", executable="ekf_node", name="ekf_filter_node", output="screen",
+             parameters=[str(share / "config" / "ekf.yaml")], condition=IfCondition(ekf)),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share / "launch" / "zed.launch.py")),
+                                 launch_arguments={"rear": "false"}.items(), condition=IfCondition(ekf)),
     ]
     actions += [static_tf(child, pose) for child, pose in mounts.items()]
     return LaunchDescription(actions)
