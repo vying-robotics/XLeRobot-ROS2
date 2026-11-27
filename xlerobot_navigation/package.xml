@@ -22,7 +22,7 @@
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
   <exec_depend>lifecycle_msgs</exec_depend>
-  <exec_depend>rplidar_ros</exec_depend>
+  <!-- sllidar_ros2 (lidar driver): built from source in ~/sllidar_ws (not available through rosdep) -->
   <exec_depend>laser_filters</exec_depend>
   <!-- zed_wrapper: built from source in ~/zed_ws (not available through rosdep) -->
 
