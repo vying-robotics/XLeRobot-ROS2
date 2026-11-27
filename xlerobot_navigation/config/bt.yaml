@@ -1,0 +1,7 @@
+# Nav2 BT navigator: default behavior tree (navigate with replanning and recovery)
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odometry/filtered
