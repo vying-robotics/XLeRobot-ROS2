@@ -29,7 +29,7 @@ install(
 )
 
 install(
-  PROGRAMS scripts/wheel_odometry.py
+  PROGRAMS scripts/wheel_odometry.py scripts/dock_pose_relay.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

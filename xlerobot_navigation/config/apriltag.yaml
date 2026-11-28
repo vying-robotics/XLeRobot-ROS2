@@ -1,0 +1,22 @@
+# apriltag_ros on the front ZED's rectified image (launch/docking.launch.py):
+#   Docking tag under workbench
+# Printed tag36h11 ID 0, black square measured 150 mm (calibration/apriltag36h11_id0_150mm_letter.pdf)
+apriltag:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.150
+    max_hamming: 0
+    qos_profile: sensor_data      # ZED publishes best-effort compatible; reliable would not connect
+    detector:
+      threads: 2
+      decimate: 2.0
+      blur: 0.0
+      refine: true
+      sharpening: 0.25
+      debug: false
+    pose_estimation_method: "pnp"
+    tag:
+      ids: [0]
+      frames: [workbench_tag]
+      sizes: [0.150]
