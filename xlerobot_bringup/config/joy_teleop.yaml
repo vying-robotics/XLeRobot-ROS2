@@ -8,13 +8,19 @@ xlerobot_joy_teleop:
     joy_timeout: 0.25
     deadzone: 0.12
 
-    # Xbox Series BLE mapping exposed by Linux joy_node with
-    # SDL_JOYSTICK_HIDAPI=0.
+    # Xbox Series controller through joy's game_controller_node (standard SDL layout, same wired and Bluetooth):
+    #   buttons A 0, B 1, X 2, Y 3,
+    #   View 4, Xbox 5, Menu 6,
+    #   stick clicks 7/8,
+    #   LB 9, RB 10, 
+    #   d-pad up/down/left/right 11-14;
+    #   axes left stick 0 (left +) / 1 (up +), right stick 2 (left +) / 3 (up +),
+    #   LT 4 / RT 5 (0 released -> -1 pressed)
     base_deadman_button: 0       # A
-    turbo_button: 1              # B (while A is held)
-    left_arm_mode_button: 6      # LB
-    right_arm_mode_button: 7     # RB
-    head_mode_button: 11         # Start/Menu
+    turbo_button: 1              # B (while A held)
+    left_arm_mode_button: 9      # LB
+    right_arm_mode_button: 10    # RB
+    head_mode_button: 6          # Menu
 
     linear_x_axis: 1             # left stick vertical
     linear_y_axis: 0             # left stick horizontal
@@ -23,9 +29,10 @@ xlerobot_joy_teleop:
     max_angular_speed: 1.05      # rad/s
     turbo_multiplier: 1.5
 
-    # In arm mode: axes 0/1/3/2/6/7 control the six joints.
-    arm_axes: [0, 1, 3, 2, 6, 7]
-    # Invert the elbow (right-stick vertical) for both arms.
+    # In arm mode: left stick = pan / lift, right stick = elbow (vertical) / wrist flex (horizontal)
+    # Wrist roll and gripper have no axis in this layout (-1 = unused): the leader arms do arm teleop
+    arm_axes: [0, 1, 3, 2, -1, -1]
+    # Invert the elbow (right-stick vertical) for both arms
     arm_axis_directions: [1, 1, -1, 1, 1, 1]
     head_axes: [0, 1]
     joint_rate: 0.70             # rad/s

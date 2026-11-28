@@ -1,4 +1,4 @@
-"""Start the XLeRobot driver, Linux joystick input and gamepad teleop."""
+"""Start XLeRobot driver, Linux joystick input, and gamepad teleop"""
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -38,7 +38,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("namespace", default_value=""),
             DeclareLaunchArgument("mock_hardware", default_value="false"),
             DeclareLaunchArgument("use_driver", default_value="true",
-                                  description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, takes joint_commands)"),
+                                  description="Start xlerobot_driver (false: something else, e.g. MuJoCo twin, takes joint_commands)"),
             DeclareLaunchArgument("robot_variant", default_value="xlerobot_2wheels"),
             DeclareLaunchArgument("robot_id", default_value="xlerobot"),
             DeclareLaunchArgument("calibrate_on_connect", default_value="false"),
@@ -79,9 +79,10 @@ def generate_launch_description() -> LaunchDescription:
                 output="screen",
                 emulate_tty=True,
             ),
+            # game_controller_node (SDL GameController): same standard Xbox layout wired (xpad) and over Bluetooth
             Node(
                 package="joy",
-                executable="joy_node",
+                executable="game_controller_node",
                 namespace=namespace,
                 parameters=[
                     {"device_id": ParameterValue(joy_device_id, value_type=int)}
