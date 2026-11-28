@@ -5,3 +5,5 @@ bt_navigator:
     global_frame: map
     robot_base_frame: base_footprint
     odom_topic: /odometry/filtered
+    default_server_timeout: 200   # ms to wait for the planner/controller to acknowledge 
+                                  # (default 20 ms may be missed by busy Jetson and first goal aborted)

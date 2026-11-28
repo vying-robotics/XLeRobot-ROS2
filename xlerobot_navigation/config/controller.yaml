@@ -11,16 +11,29 @@ controller_server:
     goal_checker_plugins: ["general_goal_checker"]
     controller_plugins: ["FollowPath"]
     progress_checker:
-      plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.3
+      plugin: "nav2_controller::PoseProgressChecker"   # counts turning in place as progress (Simple only counts distance)
+      required_movement_radius: 0.2
+      required_movement_angle: 0.4
       movement_time_allowance: 15.0
     general_goal_checker:
       stateful: true
       plugin: "nav2_controller::SimpleGoalChecker"
       xy_goal_tolerance: 0.1
-      yaw_goal_tolerance: 0.1
+      yaw_goal_tolerance: 0.05   # 2.9 deg (checkpoint 0.05 rad sim / was 0.1 here): robot stopped visibly angled
     FollowPath:
-      plugin: "dwb_core::DWBLocalPlanner"
+      # Rotation shim: turns in place to face path, then hands over to DWB; also turns to the goal heading at the end. 
+      # Diff drive; plain DWB struggled to turn around when the path started behind
+      plugin: "nav2_rotation_shim_controller::RotationShimController"
+      primary_controller: "dwb_core::DWBLocalPlanner"
+      angular_dist_threshold: 0.785        # rotate in place first if the path is > 45 deg off the heading
+      angular_disengage_threshold: 0.3
+      forward_sampling_distance: 0.5
+      rotate_to_heading_angular_vel: 0.5
+      max_angular_accel: 1.0
+      simulate_ahead_time: 1.0
+      rotate_to_goal_heading: true
+      rotate_to_heading_once: false
+      closed_loop: true
       debug_trajectory_details: false
       min_vel_x: 0.0
       min_vel_y: 0.0
