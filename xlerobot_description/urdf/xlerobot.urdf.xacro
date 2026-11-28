@@ -1269,4 +1269,52 @@
     <child link="head_camera_depth_frame" />
     <origin xyz="0 0 0" rpy="0 -1.5707911 -1.5707963" />
   </joint>
+
+  <!-- Navigation sensors (fixed mounts, visual only).
+        Off for MuJoCo twin (build_mjcf.py: sensors:=false) so twin is unchanged.
+        Poses measured relative to base_link (wheel-axle centre, x forward, z up):
+       - lidar_link: RPLIDAR A2M12 scan plane, inside bottom shelf on the centreline,
+            base 0.65 cm behind the front rim (x = 0.027 - 0.0065 - 0.038),
+            block top flush with the bottom rim (~0.23 m) + ~3 cm to the scan plane.
+            Yaw 179 deg is for Slamtec sllidar_ros2 driver (rplidar_ros counts scan angles from a different zero)
+       - zed_*_camera_link: ZED X Mini bottom centre (mounting thread),
+            on middle-shelf tray (centred),
+            camera bottoms level with rim top (~0.50 m; rear +0.2 cm shim),
+            outer faces 0.6 cm inside the rims
+       ZED wrapper's own description hangs each camera's frames under these links -->
+  <xacro:arg name="sensors" default="true"/>
+  <xacro:if value="$(arg sensors)">
+    <xacro:macro name="sensor_mount" params="name x y z yaw">
+      <link name="${name}"/>
+      <joint name="${name}_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="${name}"/>
+        <origin xyz="${x} ${y} ${z}" rpy="0 0 ${yaw}"/>
+      </joint>
+    </xacro:macro>
+    <xacro:sensor_mount name="lidar_link" x="-0.018" y="0.0" z="0.198" yaw="3.124"/>
+    <xacro:sensor_mount name="zed_front_camera_link" x="0.003" y="0.0" z="0.438" yaw="0.0"/>
+    <xacro:sensor_mount name="zed_rear_camera_link" x="-0.243" y="0.0" z="0.440" yaw="${pi}"/>
+    <!-- simple shapes for RViz: lidar body below scan plane, ZED X Mini boxes above their mounting point -->
+    <link name="lidar_body">
+      <visual>
+        <origin xyz="0 0 -0.0095" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.038" length="0.041"/></geometry>
+        <material name="sensor_dark"><color rgba="0.15 0.15 0.15 1"/></material>
+      </visual>
+    </link>
+    <joint name="lidar_body_joint" type="fixed"><parent link="lidar_link"/><child link="lidar_body"/></joint>
+    <xacro:macro name="zed_body" params="cam">
+      <link name="${cam}_body">
+        <visual>
+          <origin xyz="0 0 0.0159" rpy="0 0 0"/>
+          <geometry><box size="0.0367 0.0936 0.0318"/></geometry>
+          <material name="sensor_dark"/>
+        </visual>
+      </link>
+      <joint name="${cam}_body_joint" type="fixed"><parent link="${cam}_camera_link"/><child link="${cam}_body"/></joint>
+    </xacro:macro>
+    <xacro:zed_body cam="zed_front"/>
+    <xacro:zed_body cam="zed_rear"/>
+  </xacro:if>
 </robot>

@@ -1,5 +1,5 @@
-"""Navigation for robot: URDF (robot_state_publisher), xlerobot_driver + gamepad teleop, wheel odometry
-(odom -> base_footprint), and sensor mounts (static TFs from config/sensor_mounts.yaml)
+"""Navigation for robot: URDF (robot_state_publisher), xlerobot_driver + gamepad teleop, wheel odometry (odom -> base_footprint)
+    Sensor mounts (lidar_link, zed_*_camera_link) are in URDF (xlerobot_description)
 
     ros2 launch xlerobot_navigation robot.launch.py                      # real robot, gamepad driving (hold A)
     ros2 launch xlerobot_navigation robot.launch.py teleop:=false        # driver only (Nav2 / keyboard sends cmd_vel)
@@ -10,7 +10,6 @@ Arms are not commanded here; trajectory macro is off so no gamepad button can mo
 """
 from pathlib import Path
 
-import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
@@ -21,19 +20,10 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
-def static_tf(child, pose):
-    args = []
-    for key in ("x", "y", "z", "roll", "pitch", "yaw"):
-        args += [f"--{key}", str(pose[key])]
-    return Node(package="tf2_ros", executable="static_transform_publisher", name=f"{child}_tf",
-                arguments=args + ["--frame-id", "base_link", "--child-frame-id", child])
-
-
 def generate_launch_description():
     share = Path(get_package_share_directory("xlerobot_navigation"))
     urdf = Path(get_package_share_directory("xlerobot_description")) / "urdf" / "xlerobot.urdf.xacro"
     bringup_launch = Path(get_package_share_directory("xlerobot_bringup")) / "launch" / "joy_teleop.launch.py"
-    mounts = yaml.safe_load((share / "config" / "sensor_mounts.yaml").read_text())
     mock = LaunchConfiguration("mock_hardware")
     teleop = LaunchConfiguration("teleop")
     ekf = LaunchConfiguration("ekf")
@@ -67,5 +57,4 @@ def generate_launch_description():
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share / "launch" / "zed.launch.py")),
                                  launch_arguments={"rear": "false"}.items(), condition=IfCondition(ekf)),
     ]
-    actions += [static_tf(child, pose) for child, pose in mounts.items()]
     return LaunchDescription(actions)

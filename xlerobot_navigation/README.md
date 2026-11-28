@@ -20,7 +20,7 @@ source install/setup.bash
 | --- | --- |
 | `lidar.launch.py` | RPLIDAR on `/dev/rplidar` at 256000 baud via Slamtec's `sllidar_ros2`, Sensitivity mode → `/scan` (frame `lidar_link`, 10 Hz, 1800 beams). `filter:=true` adds `/scan_filtered` with the robot masked (`config/lidar_filter.yaml`) |
 | `zed.launch.py` | Both ZEDs by serial number: `zed_front` (4 mm, 53676806) and `zed_rear` (2.2 mm, 56608510, starts 10 s later). `front:=false` / `rear:=false` start one. Their own tracking and TF are off (`config/zed_override.yaml`); images and depth are published at 960 × 600 |
-| `robot.launch.py` | URDF (robot_state_publisher), xlerobot_driver with gamepad teleop (`teleop:=false`: driver only), wheel odometry (`odom` → `base_footprint`), and the sensor mounts (`config/sensor_mounts.yaml`). Arm trajectory macro is off. `mock_hardware:=true` runs without hardware |
+| `robot.launch.py` | URDF (robot_state_publisher), xlerobot_driver with gamepad teleop (`teleop:=false`: driver only), wheel odometry (`odom` → `base_footprint`); the sensor mounts are in the URDF (`xlerobot_description`, measured poses and notes there). Arm trajectory macro is off. `mock_hardware:=true` runs without hardware |
 | `mapping.launch.py` | `robot.launch.py` + `lidar.launch.py` + slam_toolbox (online async, `config/slam_toolbox.yaml`). Maps from `/scan_filtered` (robot masked) by default; `filter:=false` uses the raw `/scan` |
 
 TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) → `base_link` → URDF links, `lidar_link`,
