@@ -20,8 +20,11 @@
   <xacro:property name="caster_y" value="0.1985"/>
   <!-- Arm mounts, measured from the floor under the axle midpoint. The shoulder-pan axis is centered over
        each round base coaster's pin. arm_base_z is the bottom of the SO-101 base (= its Base frame origin). -->
-  <xacro:property name="arm_pan_x" value="-0.049"/>
-  <xacro:property name="arm_pan_y" value="0.1385"/>
+  <!-- Corrected 2026-11-29 by a fingertip fit (6 marked table spots touched with each arm's fixed fin tip, joints read
+       with torque off): the taped measurement (-0.049, 0.1385) put both fingertips ~2.6 cm short and ~0.5 cm inward.
+       Fit: pan axes 2.6 cm further forward, 0.5 cm further out; residual 0.67 cm mean over the 6 spots. -->
+  <xacro:property name="arm_pan_x" value="-0.023"/>
+  <xacro:property name="arm_pan_y" value="0.1435"/>
   <xacro:property name="arm_base_z" value="0.762"/>
   <!-- SO-101 geometry: the pan axis is this far ahead of the Base frame origin. -->
   <xacro:property name="arm_pan_offset" value="0.0452"/>
@@ -419,25 +422,32 @@
       <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" izz="0.1" />
     </inertial>
   </link>
-  <!-- Gripper: XLeRobot soft gripper (Fin Ray fingers).
-        Stock SO-101 jaw meshes are kept without their fingers (*_body.stl);
-          fingers (Fin_Ray_*.stl) and wrist cameras (over the stationary fin, 10 cm behind the tip;
-          fitted to the real wrist image, see xlerobot_sim/scripts/build_mjcf.py)
-        Placed from measurements of the real gripper: see scripts/soft_gripper_meshes.py -->
+  <!-- Gripper: XLeRobot soft gripper.
+       Meshes from PickNik's SO-101 + XLeRobot fin-gripper model (meshes/NOTICE_soft_gripper.md):
+       jaw bodies (visual) are XLeRobot's printed fin holders fitted to the stock jaws;
+       one Fin Ray finger mesh is placed on each jaw at its screw bores (fin_*_xyz/rpy: PickNik's placement in this URDF's jaw frames).
+       Closed, the fingers form a V (2 cm apart at the roots, tips touching).
+       Collisions keep the stock jaw hulls plus the fingers.
+       The twin (xlerobot_sim/scripts/build_mjcf.py) cuts the moving finger into a sprung segment chain.
+       Wrist cameras: see build_mjcf.py -->
+  <xacro:property name="fin_fixed_xyz" value="0.022824 -0.043808 0.000947"/>
+  <xacro:property name="fin_fixed_rpy" value="1.572912 0.003029 3.058067"/>
+  <xacro:property name="fin_moving_xyz" value="-0.001169 -0.022193 -0.000699"/>
+  <xacro:property name="fin_moving_rpy" value="1.570801 -0.000201 3.101515"/>
   <link name="Fixed_Jaw">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_body.stl" />
+        <mesh filename="package://xlerobot_description/meshes/XLeRobot_holder_fixed.stl" />
       </geometry>
       <material name="Fixed_Jaw_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
       </material>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_fixed_xyz}" rpy="${fin_fixed_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
       <material name="Fin_Ray_mat">
         <color rgba="0.92 0.92 0.88 1.00000000" />
@@ -450,9 +460,9 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_fixed_xyz}" rpy="${fin_fixed_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -481,16 +491,16 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_body.stl" />
+        <mesh filename="package://xlerobot_description/meshes/XLeRobot_holder_moving.stl" />
       </geometry>
       <material name="Moving_Jaw_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
       </material>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_moving_xyz}" rpy="${fin_moving_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
       <material name="Fin_Ray_mat">
         <color rgba="0.92 0.92 0.88 1.00000000" />
@@ -503,9 +513,9 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_moving_xyz}" rpy="${fin_moving_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -770,16 +780,16 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fixed_Jaw_body.stl" />
+        <mesh filename="package://xlerobot_description/meshes/XLeRobot_holder_fixed.stl" />
       </geometry>
       <material name="Fixed_Jaw_2_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
       </material>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_fixed_xyz}" rpy="${fin_fixed_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
       <material name="Fin_Ray_mat">
         <color rgba="0.92 0.92 0.88 1.00000000" />
@@ -792,9 +802,9 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_fixed_xyz}" rpy="${fin_fixed_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_fixed.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
     </collision>
     <inertial>
@@ -823,16 +833,16 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Moving_Jaw_body.stl" />
+        <mesh filename="package://xlerobot_description/meshes/XLeRobot_holder_moving.stl" />
       </geometry>
       <material name="Moving_Jaw_2_mat">
         <color rgba="0.30196471 0.30196471 0.30196471 1.00000000" />
       </material>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_moving_xyz}" rpy="${fin_moving_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
       <material name="Fin_Ray_mat">
         <color rgba="0.92 0.92 0.88 1.00000000" />
@@ -845,9 +855,9 @@
       </geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0" />
+      <origin xyz="${fin_moving_xyz}" rpy="${fin_moving_rpy}" />
       <geometry>
-        <mesh filename="package://xlerobot_description/meshes/Fin_Ray_moving.stl" />
+        <mesh filename="package://xlerobot_description/meshes/soft_fin_finger.stl" />
       </geometry>
     </collision>
     <inertial>
