@@ -4,7 +4,9 @@ nav_skills:
     dock_id: workbench                 # config/docking.yaml docks
     dock_type: workbench_dock
     dock_xy: [-0.318, -0.013]          # docked base_footprint position (docking.yaml)
-    keep_out_radius: 0.6               # go_to refused this close to dock: undock first (staging is 0.70 m out)
+    keep_out_radius: 0.45              # go_to refused this close to dock: undock first (staging is 0.70 m out)
+                                       # Turning in place sweeps 0.424 m (footprint corner)
+                                       # Docked, the centre is 0.11 m from table edge: 0.424 + 0.10 margin - 0.11 = 0.41 m, + localization error
     max_pose_std: 0.15                 # go_to refused while AMCL is less sure than this (set starting pose first)
     place_names: [workbench_front, room_center, room_left]
     # [x, y, yaw in degrees]

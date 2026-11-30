@@ -59,7 +59,9 @@ A quiet input (0.5 s) hands over to the next, so the gamepad or Foxglove can tak
 `scripts/nav_skills.py` turns docking and Nav2 goals into Trigger services:
 `/skills/dock`, `/skills/undock`, `/skills/stop`, `/skills/go_to_<place>` (dock and places in `config/places.yaml`), status on `/skills/status`.
 
-Skills start their action and return at once. Go-to is refused within 0.6 m of the dock (undock first since Nav2 can't reverse) and while AMCL's position std is above 0.15 m (set starting pose first). Stop cancels every action that can move the base. Started by `xlerobot_ui` (`ui.launch.py`).
+Skills start their action and return at once. Go-to is refused within 0.45 m of dock (undock first since Nav2 can't reverse) and while AMCL's position std is above 0.15 m (set starting pose first)
+
+Stop cancels every action that can move the base. Started by `xlerobot_ui` (`ui.launch.py`)
 
 ## Stopping
 

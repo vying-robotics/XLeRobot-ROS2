@@ -45,7 +45,7 @@ class NavSkills(Node):
         self.dock_id = self.declare_parameter("dock_id", "workbench").value
         self.dock_type = self.declare_parameter("dock_type", "workbench_dock").value
         self.dock_xy = list(self.declare_parameter("dock_xy", [-0.318, -0.013]).value)
-        self.keep_out = self.declare_parameter("keep_out_radius", 0.6).value
+        self.keep_out = self.declare_parameter("keep_out_radius", 0.45).value
         self.max_pose_std = self.declare_parameter("max_pose_std", 0.15).value
         names = self.declare_parameter("place_names", ["workbench_front"]).value
         self.places = {n: list(self.declare_parameter(f"place_{n}", [0.0, 0.0, 0.0]).value) for n in names}
