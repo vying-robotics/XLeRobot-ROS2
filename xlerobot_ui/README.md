@@ -5,7 +5,7 @@ Operator UI for command, control, and perception: Foxglove with the bridge on th
 | File | Purpose |
 | --- | --- |
 | `launch/ui.launch.py` | Foxglove bridge (`ws://<robot>:8765`) + navigation skills node (`xlerobot_navigation`) |
-| `config/foxglove_layout.json` | Foxglove layout (panels below) |
+| `config/foxglove_layout.json` | Foxglove layout (panels below), 3D map shows cart footprint (red) and heading arrow (green, `/ui/heading`, published by launch) |
 
 ## Use
 

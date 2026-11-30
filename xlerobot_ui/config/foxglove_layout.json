@@ -1,13 +1,16 @@
 {
   "configById": {
     "3D!nav": {
-      "followMode": "follow-pose",
+      "followMode": "follow-position",
       "followTf": "base_footprint",
       "scene": {
         "transforms": {
           "showLabel": false,
-          "axisScale": 0.6
-        }
+          "axisScale": 0,
+          "lineWidth": 0,
+          "editable": false
+        },
+        "backgroundColor": "#1e1e24"
       },
       "topics": {
         "/map": {
@@ -15,33 +18,46 @@
         },
         "/scan_filtered": {
           "visible": true,
-          "pointSize": 3,
+          "pointSize": 2,
           "colorMode": "flat",
-          "flatColor": "#ff4d4d"
+          "flatColor": "#ff6b6bcc"
         },
         "/plan": {
-          "visible": true
+          "visible": true,
+          "lineWidth": 0.03,
+          "gradient": [
+            "#4fc3f7ff",
+            "#4fc3f7ff"
+          ]
         },
         "/robot_description": {
-          "visible": true
+          "visible": false
         },
         "/particle_cloud": {
           "visible": false
         },
         "/detected_dock_pose": {
-          "visible": true
+          "visible": false
         },
         "/global_costmap/costmap": {
           "visible": false
+        },
+        "/local_costmap/published_footprint": {
+          "visible": true,
+          "color": "#e53935ff",
+          "lineWidth": 0.03
+        },
+        "/amcl_pose": {
+          "visible": false
+        },
+        "/ui/heading": {
+          "visible": true
         }
       },
       "layers": {
         "grid": {
           "layerId": "foxglove.Grid",
-          "visible": true,
-          "size": 10,
-          "divisions": 20,
-          "frameId": "map"
+          "visible": false
         }
       },
       "publish": {
@@ -56,12 +72,23 @@
       "cameraState": {
         "distance": 6,
         "perspective": true,
-        "phi": 35,
-        "thetaOffset": 0,
+        "phi": 20,
+        "thetaOffset": 90,
         "targetOffset": [
           0,
           0,
           0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
         ],
         "fovy": 45,
         "near": 0.1,
@@ -76,7 +103,8 @@
     "RawMessages!status": {
       "topicPath": "/skills/status.data",
       "diffEnabled": false,
-      "showFullMessageForDiff": false
+      "showFullMessageForDiff": false,
+      "fontSize": 14
     },
     "Teleop!drive": {
       "topic": "/cmd_vel",
@@ -171,11 +199,10 @@
         "first": "Image!front",
         "second": "RawMessages!status",
         "direction": "column",
-        "splitPercentage": 78
+        "splitPercentage": 85
       },
       "second": {
-        "first": "Teleop!drive",
-        "second": {
+        "first": {
           "first": {
             "first": "CallService!stop",
             "second": {
@@ -198,13 +225,14 @@
           },
           "direction": "column"
         },
-        "direction": "row",
-        "splitPercentage": 35
+        "second": "Teleop!drive",
+        "direction": "column",
+        "splitPercentage": 55
       },
       "direction": "column",
-      "splitPercentage": 60
+      "splitPercentage": 55
     },
     "direction": "row",
-    "splitPercentage": 55
+    "splitPercentage": 62
   }
 }

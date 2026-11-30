@@ -12,6 +12,8 @@
   <exec_depend>foxglove_bridge</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2topic</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>xlerobot_navigation</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
