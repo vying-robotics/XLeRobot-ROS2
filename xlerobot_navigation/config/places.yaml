@@ -1,0 +1,13 @@
+# Navigation skills (scripts/nav_skills.py): dock and named places, in map frame (maps/home)
+nav_skills:
+  ros__parameters:
+    dock_id: workbench                 # config/docking.yaml docks
+    dock_type: workbench_dock
+    dock_xy: [-0.318, -0.013]          # docked base_footprint position (docking.yaml)
+    keep_out_radius: 0.6               # go_to refused this close to dock: undock first (staging is 0.70 m out)
+    max_pose_std: 0.15                 # go_to refused while AMCL is less sure than this (set starting pose first)
+    place_names: [workbench_front, room_center, room_left]
+    # [x, y, yaw in degrees]
+    place_workbench_front: [0.381, -0.047, 177.2]   # docking staging pose, facing the workbench
+    place_room_center: [0.9, 0.0, 0.0]               # week-1 gate point A
+    place_room_left: [0.7, 1.3, 0.0]                 # week-1 gate point D

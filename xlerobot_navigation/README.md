@@ -42,6 +42,13 @@ TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) �
 
 Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserScan `/scan`, TF
 
+## Navigation skills
+
+`scripts/nav_skills.py` turns docking and Nav2 goals into Trigger services:
+`/skills/dock`, `/skills/undock`, `/skills/stop`, `/skills/go_to_<place>` (dock and places in `config/places.yaml`), status on `/skills/status`.
+
+Skills start their action and return at once. Go-to is refused within 0.6 m of the dock (undock first since Nav2 can't reverse) and while AMCL's position std is above 0.15 m (set starting pose first). Stop cancels every action that can move the base. Started by `xlerobot_ui` (`ui.launch.py`).
+
 ## Stopping
 
 Stop launches with Ctrl+C. Never `kill -9` a ZED process: a capture killed that way leaves NVIDIA's camera service broken ("Connecting to nvargus-daemon failed"), and then no ZED opens until `sudo systemctl restart nvargus-daemon` or a reboot

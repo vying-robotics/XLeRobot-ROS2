@@ -1,0 +1,210 @@
+{
+  "configById": {
+    "3D!nav": {
+      "followMode": "follow-pose",
+      "followTf": "base_footprint",
+      "scene": {
+        "transforms": {
+          "showLabel": false,
+          "axisScale": 0.6
+        }
+      },
+      "topics": {
+        "/map": {
+          "visible": true
+        },
+        "/scan_filtered": {
+          "visible": true,
+          "pointSize": 3,
+          "colorMode": "flat",
+          "flatColor": "#ff4d4d"
+        },
+        "/plan": {
+          "visible": true
+        },
+        "/robot_description": {
+          "visible": true
+        },
+        "/particle_cloud": {
+          "visible": false
+        },
+        "/detected_dock_pose": {
+          "visible": true
+        },
+        "/global_costmap/costmap": {
+          "visible": false
+        }
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "visible": true,
+          "size": 10,
+          "divisions": 20,
+          "frameId": "map"
+        }
+      },
+      "publish": {
+        "type": "pose",
+        "poseTopic": "/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.3,
+        "poseEstimateYDeviation": 0.3,
+        "poseEstimateThetaDeviation": 0.1
+      },
+      "cameraState": {
+        "distance": 6,
+        "perspective": true,
+        "phi": 35,
+        "thetaOffset": 0,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "fovy": 45,
+        "near": 0.1,
+        "far": 200
+      }
+    },
+    "Image!front": {
+      "imageMode": {
+        "imageTopic": "/zed_front/zed_node/rgb/color/rect/image"
+      }
+    },
+    "RawMessages!status": {
+      "topicPath": "/skills/status.data",
+      "diffEnabled": false,
+      "showFullMessageForDiff": false
+    },
+    "Teleop!drive": {
+      "topic": "/cmd_vel",
+      "publishRate": 10,
+      "upButton": {
+        "field": "linear-x",
+        "value": 0.1
+      },
+      "downButton": {
+        "field": "linear-x",
+        "value": -0.1
+      },
+      "leftButton": {
+        "field": "angular-z",
+        "value": 0.4
+      },
+      "rightButton": {
+        "field": "angular-z",
+        "value": -0.4
+      }
+    },
+    "CallService!dock": {
+      "serviceName": "/skills/dock",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Dock",
+      "buttonTooltip": "call /skills/dock",
+      "buttonColor": "#2f7be0",
+      "editingMode": false
+    },
+    "CallService!undock": {
+      "serviceName": "/skills/undock",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Undock",
+      "buttonTooltip": "call /skills/undock",
+      "buttonColor": "#2f7be0",
+      "editingMode": false
+    },
+    "CallService!stop": {
+      "serviceName": "/skills/stop",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "STOP",
+      "buttonTooltip": "call /skills/stop",
+      "buttonColor": "#d32f2f",
+      "editingMode": false
+    },
+    "CallService!front": {
+      "serviceName": "/skills/go_to_workbench_front",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: workbench front",
+      "buttonTooltip": "call /skills/go_to_workbench_front",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    },
+    "CallService!center": {
+      "serviceName": "/skills/go_to_room_center",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: room center",
+      "buttonTooltip": "call /skills/go_to_room_center",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    },
+    "CallService!left": {
+      "serviceName": "/skills/go_to_room_left",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: room left",
+      "buttonTooltip": "call /skills/go_to_room_left",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "first": "3D!nav",
+    "second": {
+      "first": {
+        "first": "Image!front",
+        "second": "RawMessages!status",
+        "direction": "column",
+        "splitPercentage": 78
+      },
+      "second": {
+        "first": "Teleop!drive",
+        "second": {
+          "first": {
+            "first": "CallService!stop",
+            "second": {
+              "first": "CallService!dock",
+              "second": "CallService!undock",
+              "direction": "row"
+            },
+            "direction": "row",
+            "splitPercentage": 34
+          },
+          "second": {
+            "first": "CallService!front",
+            "second": {
+              "first": "CallService!center",
+              "second": "CallService!left",
+              "direction": "row"
+            },
+            "direction": "row",
+            "splitPercentage": 34
+          },
+          "direction": "column"
+        },
+        "direction": "row",
+        "splitPercentage": 35
+      },
+      "direction": "column",
+      "splitPercentage": 60
+    },
+    "direction": "row",
+    "splitPercentage": 55
+  }
+}

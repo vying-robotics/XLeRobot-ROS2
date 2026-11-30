@@ -37,6 +37,10 @@
   <exec_depend>lifecycle_msgs</exec_depend>
   <!-- sllidar_ros2 (lidar driver): built from source in ~/sllidar_ws (not available through rosdep) -->
   <exec_depend>laser_filters</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>action_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
   <!-- zed_wrapper: built from source in ~/zed_ws (not available through rosdep) -->
 
   <test_depend>ament_lint_auto</test_depend>

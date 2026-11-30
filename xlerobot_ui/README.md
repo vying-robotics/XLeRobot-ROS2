@@ -1,0 +1,23 @@
+# xlerobot_ui
+
+Operator UI for command, control, and perception: Foxglove with the bridge on the robot
+
+| File | Purpose |
+| --- | --- |
+| `launch/ui.launch.py` | Foxglove bridge (`ws://<robot>:8765`) + navigation skills node (`xlerobot_navigation`) |
+| `config/foxglove_layout.json` | Foxglove layout (panels below) |
+
+## Use
+
+1. On robot with localization, pathplanner, and docking running: `ros2 launch xlerobot_ui ui.launch.py`
+2. Foxglove (desktop app or app.foxglove.dev): Foxglove WebSocket → `ws://xlerobot.local:8765`
+3. Layout → Import from file → `config/foxglove_layout.json`:
+   - 3D map (lidar, plan, robot model, click to publish `/goal_pose`, pose estimate → `/initialpose`) 
+   - front ZED image
+   - `/skills/status`
+   - teleop arrows on `/cmd_vel` (0.1 m/s, 0.4 rad/s)
+   - Buttons for Stop, Dock, Undock, and places
+
+Buttons call the navigation skills (`xlerobot_navigation`), results appear on `/skills/status`.
+
+Keep gamepad teleop off while Nav2 drives (publishes zero `/cmd_vel` at 30 Hz)
