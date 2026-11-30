@@ -41,6 +41,7 @@
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
+  <exec_depend>twist_mux</exec_depend>
   <!-- zed_wrapper: built from source in ~/zed_ws (not available through rosdep) -->
 
   <test_depend>ament_lint_auto</test_depend>

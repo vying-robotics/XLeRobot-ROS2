@@ -15,9 +15,8 @@ Operator UI for command, control, and perception: Foxglove with the bridge on th
    - 3D map (lidar, plan, robot model, click to publish `/goal_pose`, pose estimate → `/initialpose`) 
    - front ZED image
    - `/skills/status`
-   - teleop arrows on `/cmd_vel` (0.1 m/s, 0.4 rad/s)
+   - teleop arrows on `/cmd_vel_ui` (0.1 m/s, 0.4 rad/s, twist_mux overrides Nav2 while held)
    - Buttons for Stop, Dock, Undock, and places
 
 Buttons call the navigation skills (`xlerobot_navigation`), results appear on `/skills/status`.
 
-Keep gamepad teleop off while Nav2 drives (publishes zero `/cmd_vel` at 30 Hz)

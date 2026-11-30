@@ -2,7 +2,7 @@
     Sensor mounts (lidar_link, zed_*_camera_link) are in URDF (xlerobot_description)
 
     ros2 launch xlerobot_navigation robot.launch.py                      # real robot, gamepad driving (hold A)
-    ros2 launch xlerobot_navigation robot.launch.py teleop:=false        # driver only (Nav2 / keyboard sends cmd_vel)
+    ros2 launch xlerobot_navigation robot.launch.py teleop:=false        # driver + twist_mux only (Nav2 / keyboard / Foxglove drive)
     ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused in an EKF (config/ekf.yaml)
 
@@ -49,6 +49,10 @@ def generate_launch_description():
             output="screen",
             condition=UnlessCondition(teleop),
         ),
+        # Velocity priority for driver-only case (with teleop, joy_teleop.launch.py starts its own mux)
+        Node(package="twist_mux", executable="twist_mux", output="screen",
+             parameters=[str(Path(get_package_share_directory("xlerobot_bringup")) / "config" / "twist_mux.yaml")],
+             remappings=[("cmd_vel_out", "cmd_vel")], condition=UnlessCondition(teleop)),
         # With EKF, it publishes odom -> base_footprint and wheel odometry only publishes /odom
         Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
              parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}]),

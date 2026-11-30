@@ -25,7 +25,7 @@ def generate_launch_description():
              remappings=[("image_rect", IMAGE), ("camera_info", IMAGE.rsplit("/", 1)[0] + "/camera_info")]),
         Node(package="xlerobot_navigation", executable="dock_pose_relay.py", name="dock_pose_relay", output="screen"),
         Node(package="opennav_docking", executable="opennav_docking", name="docking_server", output="screen",
-             parameters=[str(config / "docking.yaml")]),
+             parameters=[str(config / "docking.yaml")], remappings=[("cmd_vel", "cmd_vel_nav")]),
         Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_docking",
              output="screen", parameters=[{"autostart": True, "node_names": ["docking_server"]}]),
     ])

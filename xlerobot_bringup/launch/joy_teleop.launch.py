@@ -19,6 +19,9 @@ def generate_launch_description() -> LaunchDescription:
     macro_config = PathJoinSubstitution(
         [FindPackageShare("xlerobot_bringup"), "config", "trajectory_macro.yaml"]
     )
+    mux_config = PathJoinSubstitution(
+        [FindPackageShare("xlerobot_bringup"), "config", "twist_mux.yaml"]
+    )
 
     namespace = LaunchConfiguration("namespace")
     mock_hardware = LaunchConfiguration("mock_hardware")
@@ -78,6 +81,16 @@ def generate_launch_description() -> LaunchDescription:
                 ],
                 output="screen",
                 emulate_tty=True,
+            ),
+            # Velocity priority (config/twist_mux.yaml): stop > gamepad > Foxglove > Nav2, output on cmd_vel to driver
+            Node(
+                package="twist_mux",
+                executable="twist_mux",
+                namespace=namespace,
+                parameters=[mux_config],
+                remappings=[("cmd_vel_out", "cmd_vel")],
+                condition=IfCondition(LaunchConfiguration("use_driver")),
+                output="screen",
             ),
             # game_controller_node (SDL GameController): same standard Xbox layout wired (xpad) and over Bluetooth
             Node(

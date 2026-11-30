@@ -31,7 +31,10 @@ TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) �
 1. Power up as in `docs/hardware.md` (all cables in with the bank off, then bank on), arms resting, grippers empty
 2. Start mapping with one of:
    - Gamepad (Xbox, `xlerobot_bringup/config/joy_teleop.yaml`): `ros2 launch xlerobot_navigation mapping.launch.py`
-   - Keyboard: `ros2 launch xlerobot_navigation mapping.launch.py teleop:=false`, and in a second terminal `ros2 run teleop_twist_keyboard teleop_twist_keyboard`. Press `z` / `c` a few times first to slow to about 0.15 m/s and 0.5 rad/s
+   - Keyboard: 
+      1. `ros2 launch xlerobot_navigation mapping.launch.py teleop:=false`
+      2. `ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=cmd_vel_ui`
+         - Press `z` / `c` a few times first to slow to about 0.15 m/s and 0.5 rad/s
 3. Drive slowly through every room and back to the start, so the loop closes
    - Gamepad: hold A to drive
    - Keyboard: hold a key to drive (`i` forward, `,` back, `j` / `l` turn). Releasing it stops the wheels within 0.25 s (driver's `cmd_vel_timeout`), `k` stops at once. Expect a short stutter when a key is first pressed (keyboard repeat delay)
@@ -41,6 +44,15 @@ TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) �
     3. Copy `home.yaml` and `home.pgm` into `maps/`
 
 Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserScan `/scan`, TF
+
+## Velocity commands (twist_mux)
+
+The driver listens on `cmd_vel`, output of twist_mux (`xlerobot_bringup/config/twist_mux.yaml`), started with the driver.
+
+Inputs by priority: `cmd_vel_stop` (skills Stop, 255) > `cmd_vel_joy` (gamepad while A is held, 100) >
+`cmd_vel_ui` (Foxglove arrows, keyboard teleop, 90) > `cmd_vel_nav` (Nav2 controller, behaviors, docking, 10)
+
+A quiet input (0.5 s) hands over to the next, so the gamepad or Foxglove can take over from Nav2 at any time
 
 ## Navigation skills
 

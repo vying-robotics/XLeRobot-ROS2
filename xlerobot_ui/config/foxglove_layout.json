@@ -107,7 +107,7 @@
       "fontSize": 14
     },
     "Teleop!drive": {
-      "topic": "/cmd_vel",
+      "topic": "/cmd_vel_ui",
       "publishRate": 10,
       "upButton": {
         "field": "linear-x",

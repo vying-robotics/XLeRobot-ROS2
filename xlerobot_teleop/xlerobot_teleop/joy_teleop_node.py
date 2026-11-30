@@ -104,6 +104,7 @@ class JoyTeleop(Node):
         self._last_joy_time = now
         self._last_tick_time = now
         self._stale_stop_sent = True
+        self._base_active = False  # base was commanded last tick (deadman held)
         self._warned_no_state = False
 
         limit = pi
@@ -158,40 +159,51 @@ class JoyTeleop(Node):
             if not self._stale_stop_sent:
                 self._cmd_vel_pub.publish(Twist())
                 self._stale_stop_sent = True
+            self._base_active = False
             self._active_group = None
             return
 
         group = self._selected_group()
         if group is not None:
-            self._cmd_vel_pub.publish(Twist())
+            if self._base_active:  # leaving base driving: one stop, then quiet
+                self._cmd_vel_pub.publish(Twist())
+                self._base_active = False
             self._update_joints(group, dt)
         else:
             self._publish_base()
         self._active_group = group
 
     def _publish_base(self) -> None:
+        """Publish only while deadman is held, plus one zero on release:
+            a constant zero stream would hold the gamepad's twist_mux priority and
+            block Nav2 (driver stops on its own cmd_vel timeout)"""
         msg = Twist()
-        if self._button("base_deadman_button"):
-            multiplier = (
-                float(self.get_parameter("turbo_multiplier").value)
-                if self._button("turbo_button")
-                else 1.0
-            )
-            msg.linear.x = (
-                self._axis("linear_x_axis")
-                * float(self.get_parameter("max_linear_speed").value)
-                * multiplier
-            )
-            msg.linear.y = (
-                self._axis("linear_y_axis")
-                * float(self.get_parameter("max_linear_speed").value)
-                * multiplier
-            )
-            msg.angular.z = (
-                self._axis("angular_z_axis")
-                * float(self.get_parameter("max_angular_speed").value)
-                * multiplier
-            )
+        if not self._button("base_deadman_button"):
+            if self._base_active:
+                self._cmd_vel_pub.publish(msg)
+                self._base_active = False
+            return
+        self._base_active = True
+        multiplier = (
+            float(self.get_parameter("turbo_multiplier").value)
+            if self._button("turbo_button")
+            else 1.0
+        )
+        msg.linear.x = (
+            self._axis("linear_x_axis")
+            * float(self.get_parameter("max_linear_speed").value)
+            * multiplier
+        )
+        msg.linear.y = (
+            self._axis("linear_y_axis")
+            * float(self.get_parameter("max_linear_speed").value)
+            * multiplier
+        )
+        msg.angular.z = (
+            self._axis("angular_z_axis")
+            * float(self.get_parameter("max_angular_speed").value)
+            * multiplier
+        )
         self._cmd_vel_pub.publish(msg)
 
     def _update_joints(self, group: str, dt: float) -> None:

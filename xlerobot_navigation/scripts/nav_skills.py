@@ -60,7 +60,7 @@ class NavSkills(Node):
         self.stop_timer = None
         self.status_pub = self.create_publisher(String, "skills/status",
                                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
-        self.cmd_pub = self.create_publisher(Twist, "cmd_vel", 10)
+        self.cmd_pub = self.create_publisher(Twist, "cmd_vel_stop", 10)  # twist_mux's top priority
         self.buf = Buffer()
         TransformListener(self.buf, self)
 

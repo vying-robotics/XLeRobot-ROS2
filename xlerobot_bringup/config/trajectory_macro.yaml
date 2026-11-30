@@ -3,7 +3,7 @@ xlerobot_trajectory_macro:
     joy_topic: joy
     joint_states_topic: joint_states
     joint_command_topic: joint_commands
-    cmd_vel_topic: cmd_vel
+    cmd_vel_topic: cmd_vel_joy        # twist_mux input (config/twist_mux.yaml)
     macro_path: ~/.ros/xlerobot_macros/connect_sticks.json
     sample_rate: 15.0
 

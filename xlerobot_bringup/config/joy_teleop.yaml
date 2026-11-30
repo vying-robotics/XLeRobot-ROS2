@@ -3,7 +3,7 @@ xlerobot_joy_teleop:
     joy_topic: joy
     joint_states_topic: joint_states
     joint_command_topic: joint_commands
-    cmd_vel_topic: cmd_vel
+    cmd_vel_topic: cmd_vel_joy        # twist_mux input (config/twist_mux.yaml)
     publish_rate: 30.0
     joy_timeout: 0.25
     deadzone: 0.12
