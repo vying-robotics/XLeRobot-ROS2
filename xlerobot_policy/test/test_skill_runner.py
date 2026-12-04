@@ -169,12 +169,66 @@ class SkillRunnerTests(unittest.TestCase):
         controller.stopped = True
         self.assertFalse(session.reset())
 
+    def test_trials_label_live(self):
+        """skill_trials: success, discard (redone), failure with a note, a stop with x. Verdicts land in runs.csv"""
+        from xlerobot_policy.skill_trials import Trials
+
+        keys = iter(["\n", "s", "\n", "d", "\n", "f"])
+        lines = iter(["", "layout wrong", "no grasp"])
+        trials = Trials(self.helper, "no_check", 2, key=lambda timeout: None if timeout == 0.0 else next(keys),
+                        line=lambda prompt: next(lines), out=lambda text: None)
+        self.assertEqual(trials.run(), {"succeeded": 1, "failed": 1, "discarded": 1, "skipped": 0})
+
+        with open(self.tmp / "runs.csv") as f:
+            rows = list(csv.DictReader(f))[-3:]
+        self.assertEqual([(r["outcome"], r["outcome_source"]) for r in rows],
+                         [("succeeded", "human"), ("discarded", "human"), ("failed", "human")])
+        self.assertTrue(rows[1]["detail"].startswith("layout wrong | runner: succeeded"))
+        self.assertTrue(rows[2]["detail"].startswith("no grasp | runner: succeeded"))
+
+    def test_trials_skip_keeps_auto(self):
+        """Enter at the verdict prompt: run counts, no label call, runner's auto label stays"""
+        from xlerobot_policy.skill_trials import Trials
+
+        keys = iter(["\n", "\n"])
+        trials = Trials(self.helper, "no_check", 1, key=lambda timeout: None if timeout == 0.0 else next(keys),
+                        line=lambda prompt: self.fail("no note prompt when skipped"), out=lambda text: None)
+        self.assertEqual(trials.run()["skipped"], 1)
+
+        with open(self.tmp / "runs.csv") as f:
+            last = list(csv.DictReader(f))[-1]
+        self.assertEqual((last["outcome"], last["outcome_source"]), ("succeeded", "auto"))
+
+    def test_trials_stop_with_x(self):
+        from xlerobot_policy.skill_trials import Trials
+
+        keys = iter(["\n", "f"])
+        during = iter([None, None, "x"])
+        trials = Trials(self.helper, "slow", 1, key=lambda timeout: next(during, None) if timeout == 0.0 else next(keys),
+                        line=lambda prompt: "", out=lambda text: None)
+        self.assertEqual(trials.run()["failed"], 1)
+
+        with open(self.tmp / "runs.csv") as f:
+            last = list(csv.DictReader(f))[-1]
+        self.assertEqual((last["outcome"], last["outcome_source"]), ("failed", "human"))
+        self.assertIn("runner: canceled", last["detail"])
+
+    def test_label_rejects_unknown_outcome(self):
+        from xlerobot_interfaces.srv import LabelRun
+
+        client = self.helper.create_client(LabelRun, "skills/label_run")
+        self.assertTrue(client.wait_for_service(timeout_sec=5.0))
+        future = client.call_async(LabelRun.Request(outcome="maybe"))
+        while not future.done():
+            time.sleep(0.01)
+        self.assertFalse(future.result().success)
+
     def test_zz_runs_logged(self):   # runs last (unittest sorts by name)
         with open(self.tmp / "runs.csv") as f:
             rows = list(csv.DictReader(f))
         self.assertGreaterEqual(len(rows), 5)
         self.assertEqual(set(rows[0]), {"time", "skill", "task", "outcome", "outcome_source", "duration_s", "episode", "detail"})
-        self.assertEqual({r["outcome_source"] for r in rows}, {"auto"})
+        self.assertLessEqual({r["outcome_source"] for r in rows}, {"auto", "human"})   # human: labelled by trial tests
 
 
 if __name__ == "__main__":

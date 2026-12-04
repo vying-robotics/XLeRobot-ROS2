@@ -5,13 +5,15 @@
     /skills/run_skill   xlerobot_interfaces/action/RunSkill   planner, task sequencer
     /skills/run_<name>  std_srvs/Trigger                      Foxglove buttons: start a skill, return at once
     /skills/stop_skill  std_srvs/Trigger                      cancel the running skill: arms back to rest
+    /skills/label_run   xlerobot_interfaces/srv/LabelRun      human verdict for the last run (skill_trials)
     /skills/run_status  xlerobot_interfaces/msg/SkillRun      latched status (text also on /skills/status)
 
 One policy session (session.py: LeRobot rollout on xlerobot_ros robot) stays warm, a skill is a task text for it.
 Run cycle: preconditions -> start -> done (arms still, then skill's VLM question if set) or timeout or cancel
     -> arms back to rest (reset) -> result, one row per run in runs.csv
 
-runs.csv: outcome_source is auto (runner's verdict). Set it to human after checking a run's video (flywheel harvest)
+runs.csv: outcome_source is auto (runner's verdict).
+    Set it to human after checking a run's video (flywheel harvest) or label live with skill_trials (label_run service).
 """
 import csv
 import math
@@ -34,6 +36,7 @@ from std_srvs.srv import Trigger
 
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_interfaces.msg import SkillRun
+from xlerobot_interfaces.srv import LabelRun
 
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 1.0, "answer_timeout_s": 15.0,
             "reset_timeout_s": 20.0, "require_docked": True}
@@ -62,6 +65,7 @@ class SkillRunner(Node):
         self.still = deque()      # (time, joint vector) over stillness window
         self.map_xy: tuple[float, float] | None = None
         self.phase, self.skill_name, self.last_outcome, self.started = "idle", "", "", 0.0
+        self.last_run: dict | None = None   # runs.csv path and row time of last run, for label_run
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.status_pub = self.create_publisher(SkillRun, "skills/run_status", latched)
@@ -76,6 +80,7 @@ class SkillRunner(Node):
             self.create_service(Trigger, f"skills/run_{name}", lambda req, res, n=name: self.on_trigger(n, res),
                                 callback_group=self.cb)
         self.create_service(Trigger, "skills/stop_skill", self.on_stop, callback_group=self.cb)
+        self.create_service(LabelRun, "skills/label_run", self.on_label, callback_group=self.cb)
 
         factory = session_factory or (lambda on_event: _lerobot_session(spec["session"]["args"], on_event))
         self.session = factory(self.on_session_event)
@@ -120,6 +125,33 @@ class SkillRunner(Node):
     def on_stop(self, _req, res):
         self.stop_requested.set()
         res.success, res.message = True, "stop requested" if self.busy.locked() else "no skill running"
+        return res
+
+    def on_label(self, req, res):
+        """Rewrite last run's runs.csv row with the human verdict. Runner's own verdict stays in detail."""
+        if self.busy.locked():
+            res.success, res.message = False, f"{self.skill_name} is still running"
+        elif self.last_run is None:
+            res.success, res.message = False, "no run to label yet"
+        elif req.outcome not in ("succeeded", "failed", "discarded"):
+            res.success, res.message = False, f"outcome must be succeeded, failed or discarded, not '{req.outcome}'"
+        else:
+            path = Path(self.last_run["path"])
+            with open(path, newline="") as f:
+                rows = list(csv.DictReader(f))
+            row = next((r for r in reversed(rows) if r["time"] == self.last_run["time"]), None)
+            if row is None:
+                res.success, res.message = False, f"last run not found in {path}"
+                return res
+            runner = f"runner: {row['outcome']}" + (f" ({row['detail']})" if row["detail"] else "")
+            row.update(outcome=req.outcome, outcome_source="human",
+                       detail=f"{req.note} | {runner}" if req.note else runner)
+            with open(path, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+            res.success, res.message = True, f"{row['skill']} episode {row['episode']}: {req.outcome}"
+            self.publish_status(f"{row['skill']}: {req.outcome} (human)" + (f", {req.note}" if req.note else ""))
         return res
 
     def on_goal(self, goal) -> GoalResponse:
@@ -246,8 +278,10 @@ class SkillRunner(Node):
             w = csv.writer(f)
             if new:
                 w.writerow(["time", "skill", "task", "outcome", "outcome_source", "duration_s", "episode", "detail"])
-            w.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), goal.skill, goal.task or self.skills.get(goal.skill, {}).get("task", ""),
+            now = time.strftime("%Y-%m-%d %H:%M:%S")
+            w.writerow([now, goal.skill, goal.task or self.skills.get(goal.skill, {}).get("task", ""),
                         result.outcome, "auto", f"{result.duration_s:.1f}", result.episode, result.detail])
+        self.last_run = {"path": path, "time": now}
 
     def close(self) -> None:
         self.session.close()

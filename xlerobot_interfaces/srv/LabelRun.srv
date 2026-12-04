@@ -1,0 +1,6 @@
+# Human verdict for skill runner's last run (skill_trials, Foxglove): rewrites its runs.csv row.
+string outcome      # succeeded | failed | discarded (layout wrong: the run doesn't count)
+string note         # optional: failure mode or observation, e.g. "no grasp", "tray shifted"
+---
+bool success
+string message

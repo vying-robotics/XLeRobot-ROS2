@@ -3,7 +3,7 @@
 <package format="3">
   <name>xlerobot_interfaces</name>
   <version>0.0.0</version>
-  <description>Actions and messages for the XLeRobot skills: RunSkill (one learned skill, start to rest) and SkillRun status</description>
+  <description>Actions, messages and services for the XLeRobot skills: RunSkill (one learned skill, start to rest), SkillRun status, LabelRun (human verdict)</description>
   <maintainer email="vincent@vincenty.ing">Vincent Ying</maintainer>
   <license>Apache-2.0</license>
 

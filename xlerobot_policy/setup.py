@@ -30,6 +30,7 @@ setup(
         'console_scripts': [
             'policy_node = xlerobot_policy.policy_node:main',
             'skill_runner = xlerobot_policy.skill_runner:main',
+            'skill_trials = xlerobot_policy.skill_trials:main',
         ],
     },
 )

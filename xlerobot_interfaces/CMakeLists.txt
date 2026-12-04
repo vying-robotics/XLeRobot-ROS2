@@ -9,6 +9,7 @@ find_package(builtin_interfaces REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/RunSkill.action"
   "msg/SkillRun.msg"
+  "srv/LabelRun.srv"
   DEPENDENCIES action_msgs builtin_interfaces
 )
 
