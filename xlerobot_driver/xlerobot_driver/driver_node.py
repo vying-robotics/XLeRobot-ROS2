@@ -1,4 +1,4 @@
-"""ROS 2 node bridging standard messages to the existing XLeRobot driver."""
+"""ROS 2 node bridging standard messages to existing XLeRobot driver"""
 
 from importlib import import_module
 from math import radians
@@ -38,8 +38,8 @@ ROBOT_TYPES = {
 class XLeRobotDriver(Node):
     """Own the serial hardware and expose safe ROS command/state topics."""
 
-    def __init__(self) -> None:
-        super().__init__("xlerobot_driver")
+    def __init__(self, **node_kwargs: Any) -> None:   # node_kwargs: e.g. parameter_overrides, for tests
+        super().__init__("xlerobot_driver", **node_kwargs)
 
         self.declare_parameter("robot_variant", "xlerobot")
         self.declare_parameter("robot_id", "xlerobot_ros2")
@@ -52,6 +52,10 @@ class XLeRobotDriver(Node):
         self.declare_parameter("max_relative_target_degrees", 15.0)
         self.declare_parameter("state_publish_rate", 15.0)
         self.declare_parameter("command_rate", 30.0)
+        # Write each arm command to bus as it arrives instead of on the next command_rate tick:
+        # no extra latency and no beat between sender's clock and this node's timer (skill runner).
+        # Wheels stay on timer
+        self.declare_parameter("write_joints_on_arrival", False)
         self.declare_parameter("cmd_vel_timeout", 0.25)
         self.declare_parameter("max_linear_speed", 0.30)
         self.declare_parameter("max_angular_speed", 1.57)
@@ -60,7 +64,7 @@ class XLeRobotDriver(Node):
         self.declare_parameter("trajectory_command_topic", "joint_trajectory")
         self.declare_parameter("cmd_vel_topic", "cmd_vel")
         self.declare_parameter("base_velocity_topic", "base_velocity")
-        # 2-wheel variant only (ignored by variants whose config lacks these fields).
+        # 2-wheel variant only (ignored by variants whose config lacks these fields)
         self.declare_parameter("use_head", True)
         self.declare_parameter("wheel_radius", 0.05)
         self.declare_parameter("wheelbase", 0.25)
@@ -170,6 +174,8 @@ class XLeRobotDriver(Node):
             self._joint_dirty = True
         except ValueError as exc:
             self.get_logger().error(str(exc))
+            return
+        self._write_joints_if_on_arrival()
 
     def _on_trajectory(self, msg: JointTrajectory) -> None:
         if not msg.points:
@@ -182,6 +188,15 @@ class XLeRobotDriver(Node):
             self._joint_dirty = True
         except ValueError as exc:
             self.get_logger().error(str(exc))
+            return
+        self._write_joints_if_on_arrival()
+
+    def _write_joints_if_on_arrival(self) -> None:
+        """Send new arm command now (write_joints_on_arrival). Callbacks run one at a time, so bus is never shared"""
+        if not self.get_parameter("write_joints_on_arrival").value or not self._enabled:
+            return
+        self._send(self._bounded_joint_action(self._joint_action))
+        self._joint_dirty = False
 
     def _on_cmd_vel(self, msg: Twist) -> None:
         self._last_cmd_vel = msg
@@ -229,6 +244,9 @@ class XLeRobotDriver(Node):
                 action.update(twist_to_action(0.0, 0.0, 0.0))
                 self._base_timeout_stop_sent = True
 
+        self._send(action)
+
+    def _send(self, action: dict[str, float]) -> None:
         if not action:
             return
         try:
@@ -237,6 +255,7 @@ class XLeRobotDriver(Node):
             self.get_logger().error(f"Failed to send robot command: {exc}")
 
     def _publish_state(self) -> None:
+        stamp = self.get_clock().now().to_msg()   # at bus read, so consumers know how old the positions are
         try:
             observation = self._robot.get_observation()
             self._last_hardware_positions = {
@@ -249,7 +268,6 @@ class XLeRobotDriver(Node):
             self.get_logger().error(f"Failed to read robot state: {exc}")
             return
 
-        stamp = self.get_clock().now().to_msg()
         joint_state = JointState()
         joint_state.header.stamp = stamp
         joint_state.name = names
