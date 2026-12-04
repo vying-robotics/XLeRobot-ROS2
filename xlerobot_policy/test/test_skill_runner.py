@@ -1,0 +1,169 @@
+"""Skill runner run cycle against the mock driver, with a fake policy session (no LeRobot policy, no hardware)"""
+import csv
+import tempfile
+import threading
+import time
+import unittest
+from math import radians
+from pathlib import Path
+
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.parameter import Parameter
+from sensor_msgs.msg import JointState
+from std_srvs.srv import Trigger
+
+from xlerobot_driver.driver_node import XLeRobotDriver
+from xlerobot_interfaces.action import RunSkill
+from xlerobot_policy.skill_runner import SkillRunner
+
+SKILLS = """
+skill_runner:
+  session: {args: []}
+  defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, answer_timeout_s: 2.0, reset_timeout_s: 2.0}
+  skills:
+    place_bucket: {task: Lift bucket, timeout_s: 5.0, done_check: 'Is the bucket in the tray?'}
+    no_check: {task: Put the spoon in the cup, timeout_s: 5.0}
+    slow: {task: Never settles, timeout_s: 1.5}
+"""
+
+
+class FakeSession:
+    """Moves the left elbow while 'running' (via joint_commands), answers done checks from a script"""
+
+    def __init__(self, node, on_event):
+        self.on_event, self.answers, self.tasks = on_event, [], []
+        self.pub = node.create_publisher(JointState, "joint_commands", 10)
+        self.moving = threading.Event()
+        self.move_s = 1.0
+        threading.Thread(target=self.loop, daemon=True).start()
+        self.failed = None
+        self.runs_file = ""
+
+    def loop(self):
+        angle, step = 0.0, 1.0
+        while True:
+            if self.moving.is_set() and (time.monotonic() - self.started < self.move_s
+                                         or self.tasks[-1] == "Never settles"):
+                angle = angle + step if abs(angle) < 10 else 0.0
+                self.pub.publish(JointState(name=["left_arm_elbow_flex"], position=[radians(angle)]))
+            time.sleep(1 / 30)
+
+    def start(self, task):
+        self.tasks.append(task)
+        self.started = time.monotonic()
+        self.moving.set()
+        return True
+
+    def reset(self):
+        self.moving.clear()
+        threading.Timer(0.2, self.on_event, ("reset_done", None)).start()
+        return True
+
+    def ask(self, question):
+        answer = self.answers.pop(0) if self.answers else "Yes, it is."
+        threading.Timer(0.2, self.on_event, ("query_answered", answer)).start()
+        return "queued"
+
+    def episodes_recorded(self):
+        return -1
+
+    def close(self):
+        pass
+
+
+class SkillRunnerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        rclpy.init()
+        cls.tmp = Path(tempfile.mkdtemp())
+        (cls.tmp / "skills.yaml").write_text(SKILLS)
+        cls.driver = XLeRobotDriver(parameter_overrides=[
+            Parameter("mock_hardware", value=True), Parameter("write_joints_on_arrival", value=True),
+            Parameter("state_publish_rate", value=30.0)])
+        cls.helper = rclpy.create_node("test_helper")
+        cls.runner = SkillRunner(
+            session_factory=lambda on_event: FakeSession(cls.helper, on_event),
+            parameter_overrides=[Parameter("skills_file", value=str(cls.tmp / "skills.yaml")),
+                                 Parameter("check_docked", value=False),
+                                 Parameter("runs_file", value=str(cls.tmp / "runs.csv"))])
+        cls.session = cls.runner.session
+        cls.executor = MultiThreadedExecutor()
+        for node in (cls.driver, cls.helper, cls.runner):
+            cls.executor.add_node(node)
+        threading.Thread(target=cls.executor.spin, daemon=True).start()
+        cls.client = ActionClient(cls.helper, RunSkill, "skills/run_skill")
+        assert cls.client.wait_for_server(timeout_sec=5.0)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.executor.shutdown()
+        cls.driver.close()
+        rclpy.shutdown()
+
+    def run_skill(self, skill, timeout=10.0):
+        done = threading.Event()
+        box = {}
+        future = self.client.send_goal_async(RunSkill.Goal(skill=skill))
+
+        def on_goal(f):
+            handle = f.result()
+            if not handle.accepted:
+                box["accepted"] = False
+                done.set()
+                return
+            handle.get_result_async().add_done_callback(lambda r: (box.update(result=r.result().result), done.set()))
+        future.add_done_callback(on_goal)
+        self.assertTrue(done.wait(timeout), "no result")
+        return box.get("result")
+
+    def test_succeeds_after_arms_settle_and_vlm_yes(self):
+        r = self.run_skill("place_bucket")
+        self.assertEqual(r.outcome, "succeeded")
+        self.assertGreater(r.duration_s, 1.0)          # not before the arm stopped moving
+        self.assertEqual(self.session.tasks[-1], "Lift bucket")
+
+    def test_vlm_no_keeps_running(self):
+        self.session.answers = ["No, it is still on the table."]
+        r = self.run_skill("place_bucket")
+        self.assertEqual(r.outcome, "succeeded")         # second check said yes
+        self.assertTrue(r.detail.lower().startswith("yes"))
+
+    def test_no_done_check(self):
+        self.assertEqual(self.run_skill("no_check").outcome, "succeeded")
+
+    def test_timeout(self):
+        r = self.run_skill("slow")
+        self.assertEqual(r.outcome, "timeout")
+
+    def test_unknown_skill_refused(self):
+        r = self.run_skill("juggle")
+        self.assertEqual(r.outcome, "refused")
+        self.assertIn("unknown skill", r.detail)
+
+    def test_stop_from_foxglove(self):
+        trigger = self.helper.create_client(Trigger, "skills/run_slow")
+        stop = self.helper.create_client(Trigger, "skills/stop_skill")
+        self.assertTrue(trigger.wait_for_service(timeout_sec=5.0))
+        resp = trigger.call_async(Trigger.Request())
+        while not resp.done():
+            time.sleep(0.01)
+        self.assertTrue(resp.result().success)
+        time.sleep(0.5)
+        stop.call_async(Trigger.Request())
+        t0 = time.monotonic()
+        while self.runner.phase != "idle" or self.runner.last_outcome == "" and time.monotonic() - t0 < 5:
+            time.sleep(0.05)
+        self.assertEqual(self.runner.last_outcome, "canceled")
+
+    def test_zz_runs_logged(self):   # runs last (unittest sorts by name)
+        with open(self.tmp / "runs.csv") as f:
+            rows = list(csv.DictReader(f))
+        self.assertGreaterEqual(len(rows), 5)
+        self.assertEqual(set(rows[0]), {"time", "skill", "task", "outcome", "outcome_source", "duration_s", "episode", "detail"})
+        self.assertEqual({r["outcome_source"] for r in rows}, {"auto"})
+
+
+if __name__ == "__main__":
+    unittest.main()

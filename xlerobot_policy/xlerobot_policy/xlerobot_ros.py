@@ -1,0 +1,168 @@
+"""LeRobot robot `xlerobot_ros`: XLeRobot's arms through the ROS driver (xlerobot_driver), cameras read directly
+
+xlerobot_driver stays the only owner of the servo buses (docs/skill_runner.md):
+    observation: latest /joint_states (arm joints, driver units: degrees, gripper percent) + /base_velocity,
+        plus the USB cameras through LeRobot's own camera classes, exactly as xlerobot_2wheels reads them
+    action: arm targets -> /joint_commands (JointState, ROS units). Base velocities are not sent
+        (skills run docked, base stays with twist_mux and Nav2)
+Features and robot_type match xlerobot_2wheels (use_head=false), so recorded episodes merge with earlier datasets
+Run xlerobot_driver with write_joints_on_arrival:=true (no timer between command and bus write)
+
+Importing this module registers the robot type: RobotConfig `--robot.type=xlerobot_ros`
+"""
+import threading
+import time
+from dataclasses import dataclass, field
+from functools import cached_property
+from math import degrees
+from typing import Any
+
+import rclpy
+from geometry_msgs.msg import TwistStamped
+from lerobot.cameras import CameraConfig
+from lerobot.cameras.utils import make_cameras_from_configs
+from lerobot.robots import Robot, RobotConfig
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import JointState
+
+from xlerobot_driver.conversions import ARM_JOINTS, hardware_to_ros_position, ros_to_hardware_position
+
+BASE_KEYS = ("x.vel", "theta.vel")
+
+
+@RobotConfig.register_subclass("xlerobot_ros")
+@dataclass(kw_only=True)
+class XLeRobotROSConfig(RobotConfig):
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)
+    joint_states_topic: str = "joint_states"
+    joint_command_topic: str = "joint_commands"
+    base_velocity_topic: str = "base_velocity"
+    state_timeout_s: float = 0.5       # observation refused when driver's joint states are older (driver stopped)
+    connect_timeout_s: float = 10.0    # wait this long for first joint state
+
+
+class XLeRobotROS(Robot):
+    config_class = XLeRobotROSConfig
+    name = "xlerobot_ros"
+    # Waiting between predictions: driver keeps the arms at their last target, base isn't driven from here
+    supports_command_hold = True
+
+    def __init__(self, config: XLeRobotROSConfig):
+        super().__init__(config)
+        self.config = config
+        self.robot_type = "xlerobot_2wheels"   # recorded as xlerobot_2wheels: same features, datasets merge
+        self.cameras = make_cameras_from_configs(config.cameras)
+        self._node: Node | None = None
+        self._executor: SingleThreadedExecutor | None = None
+        self._spin: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._positions: dict[str, float] = {}
+        self._positions_time = 0.0
+        self._base = dict.fromkeys(BASE_KEYS, 0.0)
+        self._owns_rclpy = False
+
+    @cached_property
+    def observation_features(self) -> dict[str, type | tuple]:
+        cams = {k: (c.height, c.width, 3) for k, c in self.config.cameras.items()}
+        return {**dict.fromkeys([f"{j}.pos" for j in ARM_JOINTS] + list(BASE_KEYS), float), **cams}
+
+    @cached_property
+    def action_features(self) -> dict[str, type]:
+        return dict.fromkeys([f"{j}.pos" for j in ARM_JOINTS] + list(BASE_KEYS), float)
+
+    @property
+    def is_connected(self) -> bool:
+        return self._node is not None and all(c.is_connected for c in self.cameras.values())
+
+    @property
+    def is_calibrated(self) -> bool:
+        return True   # driver owns calibration
+
+    def calibrate(self) -> None:
+        pass
+
+    def configure(self) -> None:
+        pass
+
+    def connect(self, calibrate: bool = True) -> None:
+        del calibrate
+        if not rclpy.ok():
+            rclpy.init()
+            self._owns_rclpy = True
+        self._node = rclpy.create_node("xlerobot_ros_robot")
+        self._node.create_subscription(JointState, self.config.joint_states_topic, self._on_joint_states,
+                                       qos_profile_sensor_data)
+        self._node.create_subscription(TwistStamped, self.config.base_velocity_topic, self._on_base_velocity,
+                                       qos_profile_sensor_data)
+        self._commands = self._node.create_publisher(JointState, self.config.joint_command_topic, 10)
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self._node)
+        self._spin = threading.Thread(target=self._executor.spin, daemon=True)
+        self._spin.start()
+
+        deadline = time.monotonic() + self.config.connect_timeout_s
+        while not self._has_all_joints():
+            if time.monotonic() > deadline:
+                self.disconnect()
+                raise TimeoutError(f"no {self.config.joint_states_topic} with all arm joints from the driver "
+                                   f"within {self.config.connect_timeout_s:.0f} s (driver running?)")
+            time.sleep(0.02)
+        for cam in self.cameras.values():
+            cam.connect()
+
+    def _has_all_joints(self) -> bool:
+        with self._lock:
+            return all(f"{j}.pos" in self._positions for j in ARM_JOINTS)
+
+    def _on_joint_states(self, msg: JointState) -> None:
+        values = {f"{n}.pos": ros_to_hardware_position(n, p) for n, p in zip(msg.name, msg.position) if n in ARM_JOINTS}
+        with self._lock:
+            self._positions.update(values)
+            self._positions_time = time.monotonic()
+
+    def _on_base_velocity(self, msg: TwistStamped) -> None:
+        with self._lock:   # driver publishes theta in rad/s; LeRobot features use deg/s
+            self._base = {"x.vel": msg.twist.linear.x, "theta.vel": degrees(msg.twist.angular.z)}
+
+    def get_observation(self) -> dict[str, Any]:
+        if self._node is None:
+            raise ConnectionError(f"{self} is not connected")
+        with self._lock:
+            age = time.monotonic() - self._positions_time
+            obs: dict[str, Any] = {**self._positions, **self._base}
+        if age > self.config.state_timeout_s:
+            raise TimeoutError(f"joint states {age:.2f} s old (driver stopped?)")
+        for key, cam in self.cameras.items():
+            obs[key] = cam.async_read()
+        return obs
+
+    def send_action(self, action: dict[str, Any]) -> dict[str, Any]:
+        if self._node is None:
+            raise ConnectionError(f"{self} is not connected")
+        msg = JointState()
+        msg.header.stamp = self._node.get_clock().now().to_msg()
+        for j in ARM_JOINTS:
+            if f"{j}.pos" in action:
+                msg.name.append(j)
+                msg.position.append(hardware_to_ros_position(j, float(action[f"{j}.pos"])))
+        self._commands.publish(msg)   # driver bounds each step (max_relative_target_degrees) and writes on arrival
+        return {**{k: v for k, v in action.items() if k.endswith(".pos")}, **dict.fromkeys(BASE_KEYS, 0.0)}
+
+    def hold(self) -> None:
+        pass   # driver keeps arms at their last target
+
+    def disconnect(self) -> None:
+        for cam in self.cameras.values():
+            if cam.is_connected:
+                cam.disconnect()
+        if self._executor is not None:
+            self._executor.shutdown()
+        if self._node is not None:
+            self._node.destroy_node()
+        self._node = self._executor = None
+        if self._spin is not None:
+            self._spin.join(timeout=2.0)
+        if self._owns_rclpy and rclpy.ok():
+            rclpy.shutdown()

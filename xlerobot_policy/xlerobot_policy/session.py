@@ -1,0 +1,101 @@
+"""Policy session for the skill runner: a LeRobot rollout kept warm, driven by LeRobot's RolloutController
+
+One session = one policy (local or served) on the xlerobot_ros robot; skills switch by task text (set_task).
+Built from the same flags as lerobot-rollout (training/rollout_real.sh), e.g.
+    --robot.type=xlerobot_ros --robot.cameras={...} --policy.path=... --inference.type=remote ...
+    --strategy.type=sentry --dataset.repo_id=local/flywheel_... (records every run) or --strategy.type=base (no recording)
+"""
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
+
+EventCallback = Callable[[str, str | None], None]   # (event name, VLM answer or error)
+
+
+class Session(Protocol):
+    """What the skill runner needs from a policy session (LeRobotSession, or a fake in tests)."""
+
+    def start(self, task: str) -> bool: ...
+    def reset(self) -> bool: ...
+    def ask(self, question: str) -> str: ...      # "queued" or a rejection reason, answer arrives as an event
+    def episodes_recorded(self) -> int: ...       # -1 when not recording
+    @property
+    def failed(self) -> str | None: ...           # failure text once the session can't continue
+    def close(self) -> None: ...
+
+
+def parse_rollout_config(args: list[str]):
+    """lerobot-rollout flags -> RolloutConfig through LeRobot's own parser (it reads sys.argv, e.g. for --policy.path)."""
+    from lerobot.cameras.opencv import OpenCVCameraConfig  # noqa: F401  registers camera type opencv (as lerobot-rollout)
+    from lerobot.configs import parser
+    from lerobot.rollout.configs import RolloutConfig
+    from lerobot.utils import register_third_party_plugins
+
+    import xlerobot_policy.xlerobot_ros     # noqa: F401  registers --robot.type=xlerobot_ros
+
+    register_third_party_plugins()          # as lerobot-rollout: pip-installed robot / policy plugins
+
+    @parser.wrap()
+    def parse(cfg: RolloutConfig) -> RolloutConfig:
+        return cfg
+
+    saved = sys.argv
+    sys.argv = ["skill_runner", *args]      # ROS node's own arguments come back afterwards
+    try:
+        return parse()
+    finally:
+        sys.argv = saved
+
+
+class LeRobotSession:
+    """Builds the rollout context once (robot connected, policy loaded or server connected), then runs segments."""
+
+    def __init__(self, args: list[str], on_event: EventCallback):
+        from lerobot.rollout import LinkedEvent, RolloutController, build_rollout_context, create_strategy
+
+        self._on_event = on_event
+        self.cfg = parse_rollout_config(args)
+        self._parent = threading.Event()
+        self.ctx = build_rollout_context(self.cfg, LinkedEvent(self._parent))
+        self.strategy = create_strategy(self.cfg.strategy)
+        self.strategy.setup(self.ctx)
+        self.controller = RolloutController(self.strategy, self.ctx, on_event=self._event)
+        self._serve = threading.Thread(target=self.controller.serve, name="rollout-serve", daemon=True)
+        self._serve.start()
+
+    def _event(self, event, payload) -> None:
+        text = None
+        if payload is not None:
+            text = payload.answer if payload.answer is not None else f"error: {payload.error}"
+        self._on_event(event.value, text)
+
+    def start(self, task: str) -> bool:
+        self.controller.set_task(task)   # True only when text changed, so check the result instead
+        return self.controller.task == task and self.controller.start()
+
+    def reset(self) -> bool:
+        return self.controller.reset()
+
+    def ask(self, question: str) -> str:
+        return self.controller.ask(question).value
+
+    def episodes_recorded(self) -> int:
+        dataset = self.ctx.data.dataset   # None with base strategy (no recording)
+        return int(dataset.meta.total_episodes) if dataset is not None else -1
+
+    @property
+    def failed(self) -> str | None:
+        return self.controller.failure_traceback if self.controller.failed else None
+
+    @property
+    def runs_file(self) -> str:
+        """runs.csv next to the recorded dataset (skill, outcome, episode per run), empty when not recording."""
+        dataset = self.ctx.data.dataset
+        return str(Path(dataset.root) / "runs.csv") if dataset is not None else ""
+
+    def close(self) -> None:
+        self.controller.stop()
+        self._serve.join(timeout=30.0)
+        self.strategy.teardown(self.ctx)   # finalizes a recorded dataset
