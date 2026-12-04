@@ -76,7 +76,14 @@ class LeRobotSession:
         return self.controller.task == task and self.controller.start()
 
     def reset(self) -> bool:
-        return self.controller.reset()
+        """Request return to rest. Completion arrives as reset_done event.
+
+        RolloutController.reset() returns True only when it had to restore the launch task text,
+            so its result is not an acceptance flag:
+            a skill using launch task gets False although the reset runs.
+        """
+        self.controller.reset()
+        return not (self.controller.stopped or self.controller.failed)
 
     def ask(self, question: str) -> str:
         return self.controller.ask(question).value

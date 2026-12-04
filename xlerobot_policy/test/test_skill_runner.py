@@ -59,7 +59,7 @@ class FakeSession:
     def reset(self):
         self.moving.clear()
         threading.Timer(0.2, self.on_event, ("reset_done", None)).start()
-        return True
+        return True   # LeRobotSession.reset() returns True once accepted (see test_session_reset_accepted)
 
     def ask(self, question):
         answer = self.answers.pop(0) if self.answers else "Yes, it is."
@@ -156,6 +156,18 @@ class SkillRunnerTests(unittest.TestCase):
         while self.runner.phase != "idle" or self.runner.last_outcome == "" and time.monotonic() - t0 < 5:
             time.sleep(0.05)
         self.assertEqual(self.runner.last_outcome, "canceled")
+
+    def test_session_reset_accepted(self):
+        """RolloutController.reset() returns False when task text was unchanged. LeRobotSession must not report that as failure."""
+        from types import SimpleNamespace
+
+        from xlerobot_policy.session import LeRobotSession
+        controller = SimpleNamespace(reset=lambda: False, stopped=False, failed=False)
+        session = LeRobotSession.__new__(LeRobotSession)
+        session.controller = controller
+        self.assertTrue(session.reset())
+        controller.stopped = True
+        self.assertFalse(session.reset())
 
     def test_zz_runs_logged(self):   # runs last (unittest sorts by name)
         with open(self.tmp / "runs.csv") as f:
