@@ -1,0 +1,17 @@
+# One learned skill, start to rest (xlerobot_policy skill_runner)
+# Goal
+string skill            # key in xlerobot_policy/config/skills.yaml (place_bucket, pick_tool, ...)
+string task             # optional: another trained instruction ("Put the purple pen in the cup"); empty = skill's own
+float32 timeout_s       # 0 = skill's default
+bool record             # false skips the flywheel dataset (dry runs)
+---
+# Result
+string outcome          # succeeded | timeout | canceled | refused | failed
+string detail           # refusal reason, VLM's last answer, error
+float32 duration_s
+int32 episode           # flywheel episode index, -1 if not recorded
+---
+# Feedback
+string phase            # checking | running | confirming | resetting
+float32 elapsed_s
+string last_answer      # latest VLM check
