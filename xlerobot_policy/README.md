@@ -6,7 +6,7 @@ Design: `docs/skill_runner.md` (ROS driver owns servo buses, the policy's joint 
 
 | File | Role |
 | --- | --- |
-| `xlerobot_policy/skill_runner.py` | Node: `/skills/run_skill` (RunSkill action), `/skills/run_<name>` and `/skills/stop_skill` (Trigger, for Foxglove), `/skills/label_run` (human verdict), `/skills/run_status`. done = arms still, then the skill's VLM question. Timeout and cancel reset the arms. One `runs.csv` row per run (`outcome_source` auto, set to human after video check) |
+| `xlerobot_policy/skill_runner.py` | Node: `/skills/run_skill` (RunSkill action), `/skills/run_<name>` and `/skills/stop_skill` (Trigger, for Foxglove), `/skills/label_run` (human verdict), `/skills/run_status`. done = arms back near start pose and still (then the skill's VLM question), stalled = still for 8 s away from rest (missed grasp). Timeout and cancel reset the arms. One `runs.csv` row per run (`outcome_source` auto, set to human after video check) |
 | `xlerobot_policy/skill_trials.py` | Trial loop in a terminal (like lerobot-record's keys): **Enter** starts a trial, `x` stops it, then `s` / `f` / `d` (success, failure, discard and redo) plus an optional note label the run through `/skills/label_run` (`outcome_source` human), or **Enter** skips (auto label stays, for bulk review). Tally at the end |
 | `xlerobot_policy/session.py` | One policy kept warm: LeRobot's `RolloutController` built from `lerobot-rollout` flags (same as `training/rollout_real.sh`) |
 | `xlerobot_policy/xlerobot_ros.py` | LeRobot robot `xlerobot_ros`: arm joints via driver's `/joint_states` and `/joint_commands`, cameras read directly. Features match `xlerobot_2wheels` (datasets merge) |

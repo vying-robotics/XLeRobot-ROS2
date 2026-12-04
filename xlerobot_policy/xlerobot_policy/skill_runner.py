@@ -9,7 +9,8 @@
     /skills/run_status  xlerobot_interfaces/msg/SkillRun      latched status (text also on /skills/status)
 
 One policy session (session.py: LeRobot rollout on xlerobot_ros robot) stays warm, a skill is a task text for it.
-Run cycle: preconditions -> start -> done (arms still, then skill's VLM question if set) or timeout or cancel
+Run cycle: preconditions -> start -> done (arms back near start pose and still, then skill's VLM question if set),
+    stalled (still for stall_s away from rest: hovering after a missed grasp), timeout or cancel
     -> arms back to rest (reset) -> result, one row per run in runs.csv
 
 runs.csv: outcome_source is auto (runner's verdict).
@@ -38,8 +39,8 @@ from xlerobot_interfaces.action import RunSkill
 from xlerobot_interfaces.msg import SkillRun
 from xlerobot_interfaces.srv import LabelRun
 
-DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 1.0, "answer_timeout_s": 15.0,
-            "reset_timeout_s": 20.0, "require_docked": True}
+DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0, "stall_s": 8.0,
+            "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True}
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers excluded
 
@@ -62,7 +63,8 @@ class SkillRunner(Node):
         self.reset_done = threading.Event()
         self.answer: str | None = None
         self.answered = threading.Event()
-        self.still = deque()      # (time, joint vector) over stillness window
+        self.still = deque()      # (time, joint vector) over longest window any skill uses
+        self.keep_s = max(max(sk["still_window_s"], sk["stall_s"]) for sk in self.skills.values())
         self.map_xy: tuple[float, float] | None = None
         self.phase, self.skill_name, self.last_outcome, self.started = "idle", "", "", 0.0
         self.last_run: dict | None = None   # runs.csv path and row time of last run, for label_run
@@ -101,17 +103,35 @@ class SkillRunner(Node):
             return
         now = time.monotonic()
         self.still.append((now, [math.degrees(pos[j]) for j in STILL_JOINTS]))
-        while self.still and now - self.still[0][0] > self.defaults["still_window_s"]:
+        while self.still and now - self.still[0][0] > self.keep_s:
             self.still.popleft()
 
     def on_amcl_pose(self, msg: PoseWithCovarianceStamped) -> None:
         self.map_xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
 
-    def arms_still(self, window_s: float, limit_deg: float) -> bool:
+    def motion(self, window_s: float) -> float | None:
+        """Largest range of any arm joint (deg) over last window_s seconds. None until window is covered."""
         samples = list(self.still)
         if len(samples) < 3 or samples[-1][0] - samples[0][0] < 0.9 * window_s:
-            return False
-        return max(max(v[k] for _, v in samples) - min(v[k] for _, v in samples) for k in range(len(STILL_JOINTS))) < limit_deg
+            return None
+        recent = [v for t, v in samples if t >= samples[-1][0] - window_s]
+        return max(max(v[k] for v in recent) - min(v[k] for v in recent) for k in range(len(STILL_JOINTS)))
+
+    def off_rest(self, rest: list[float] | None) -> float:
+        """Largest distance of any arm joint (deg) from the run's start pose."""
+        if rest is None or not self.still:
+            return math.inf
+        return max(abs(a - b) for a, b in zip(self.still[-1][1], rest))
+
+    def settled(self, skill: dict, rest: list[float] | None) -> bool:
+        """Done: back near the start (rest) pose and barely moving, as the demos end."""
+        moving = self.motion(skill["still_window_s"])
+        return moving is not None and moving < skill["still_deg"] and self.off_rest(rest) < skill["rest_deg"]
+
+    def stalled(self, skill: dict, rest: list[float] | None) -> bool:
+        """Stuck: barely moving for stall_s while away from rest (hovering after a missed grasp)."""
+        moving = self.motion(skill["stall_s"])
+        return rest is not None and moving is not None and moving < skill["still_deg"] and self.off_rest(rest) >= skill["rest_deg"]
 
     # Services
     def on_trigger(self, name: str, res):
@@ -192,8 +212,11 @@ class SkillRunner(Node):
             return result
 
         outcome, detail, last_answer = "", "", ""
+        rest = list(self.still[-1][1]) if self.still else None   # runs start at rest (previous run's reset)
         while not outcome:
             time.sleep(0.1)
+            if rest is None and self.still:   # no joint state before the start: first one after it (arms still at rest)
+                rest = list(self.still[0][1])
             elapsed = time.monotonic() - self.started
             if goal_handle.is_cancel_requested or self.stop_requested.is_set():
                 outcome = "canceled"
@@ -201,7 +224,9 @@ class SkillRunner(Node):
                 outcome, detail = "failed", self.session.failed.strip().splitlines()[-1]
             elif elapsed > timeout:
                 outcome = "timeout"
-            elif elapsed > skill["min_run_s"] and self.arms_still(skill["still_window_s"], skill["still_deg"]):
+            elif elapsed > skill["min_run_s"] and self.stalled(skill, rest):
+                outcome, detail = "stalled", f"no motion for {skill['stall_s']:.0f} s away from rest"
+            elif elapsed > skill["min_run_s"] and self.settled(skill, rest):
                 confirmed, last_answer = self.confirm(skill, goal_handle)
                 if confirmed:
                     outcome = "succeeded"

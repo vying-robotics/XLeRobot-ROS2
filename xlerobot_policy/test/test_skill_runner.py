@@ -21,16 +21,20 @@ from xlerobot_policy.skill_runner import SkillRunner
 SKILLS = """
 skill_runner:
   session: {args: []}
-  defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, answer_timeout_s: 2.0, reset_timeout_s: 2.0}
+  defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, rest_deg: 3.0, stall_s: 1.5, answer_timeout_s: 2.0, reset_timeout_s: 2.0}
   skills:
     place_bucket: {task: Lift bucket, timeout_s: 5.0, done_check: 'Is the bucket in the tray?'}
     no_check: {task: Put the spoon in the cup, timeout_s: 5.0}
     slow: {task: Never settles, timeout_s: 1.5}
+    stuck: {task: Gets stuck, timeout_s: 6.0}
 """
 
 
 class FakeSession:
-    """Moves the left elbow while 'running' (via joint_commands), answers done checks from a script"""
+    """Moves left elbow while 'running' (via joint_commands) and returns it to start, answers done checks from a script
+
+    "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
+    """
 
     def __init__(self, node, on_event):
         self.on_event, self.answers, self.tasks = on_event, [], []
@@ -44,9 +48,14 @@ class FakeSession:
     def loop(self):
         angle, step = 0.0, 1.0
         while True:
-            if self.moving.is_set() and (time.monotonic() - self.started < self.move_s
-                                         or self.tasks[-1] == "Never settles"):
-                angle = angle + step if abs(angle) < 10 else 0.0
+            if self.moving.is_set():
+                task, t = self.tasks[-1], time.monotonic() - self.started
+                if task == "Gets stuck":
+                    angle = min(20.0, angle + step)
+                elif t < self.move_s or task == "Never settles":
+                    angle = angle + step if abs(angle) < 10 else 0.0
+                else:
+                    angle = 0.0   # back at the start pose, as the demos end
                 self.pub.publish(JointState(name=["left_arm_elbow_flex"], position=[radians(angle)]))
             time.sleep(1 / 30)
 
@@ -58,6 +67,7 @@ class FakeSession:
 
     def reset(self):
         self.moving.clear()
+        self.pub.publish(JointState(name=["left_arm_elbow_flex"], position=[0.0]))   # reset drives the arms home
         threading.Timer(0.2, self.on_event, ("reset_done", None)).start()
         return True   # LeRobotSession.reset() returns True once accepted (see test_session_reset_accepted)
 
@@ -132,6 +142,12 @@ class SkillRunnerTests(unittest.TestCase):
 
     def test_no_done_check(self):
         self.assertEqual(self.run_skill("no_check").outcome, "succeeded")
+
+    def test_stalled_away_from_rest(self):
+        """Holding still away from start pose ends the run as stalled, not succeeded"""
+        r = self.run_skill("stuck")
+        self.assertEqual(r.outcome, "stalled")
+        self.assertLess(r.duration_s, 6.0)
 
     def test_timeout(self):
         r = self.run_skill("slow")

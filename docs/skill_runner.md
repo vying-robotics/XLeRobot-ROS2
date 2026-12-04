@@ -127,9 +127,12 @@ Server behaviour (`xlerobot_policy/skill_runner`):
 - **Refusals before motion:** unknown skill, task not in policy's training tasks (LeRobot reads them from
   checkpoint), not docked when skill requires it, safety paused, driver disabled
 - **Cancel** (planner, `/skills/stop`, Foxglove): `reset()` → arms to rest → `canceled`
-- **Done:** stillness (arm commands within ~1° for 2 s after the first 5 s; demos end at rest) confirmed by
-  skill's VLM question when set, or a yes on periodic VLM check (~every 5 s, robot keeps acting); then `reset()`
+- **Done:** every arm joint back within 5° of run's start (rest) pose and moving < 3° over 2 s, after first
+  5 s (demos end at rest; policy keeps correcting by 1-3 degrees, so first rule of < 1° stillness rarely fired),
+  confirmed by skill's VLM question when set, or a yes on periodic VLM check (~every 5 s, robot keeps acting); then `reset()`
+- **Stalled:** moving < 3° for 8 s while away from rest (hovering after a missed grasp): `reset()` → `stalled`
 - **Timeout:** `reset()` → `timeout`
+- Rules and thresholds: rest rule fires earlier than stillness rule for must bimanual bucket placement. Tidy failures never return to rest
 - **Foxglove** can't call actions (see `nav_skills.py`): `/skills/run_<skill>` Trigger services send the goal
   internally; results also go to `/skills/status` like navigation's
 
