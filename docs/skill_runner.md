@@ -23,7 +23,7 @@ ROS driver (navigation) or `lerobot-rollout` (policy) runs, never both.
 | Driver: `write_joints_on_arrival` parameter (default off), joint states stamped at the bus read | Done, tests on mock hardware (`test/test_driver_node.py`) |
 | `xlerobot_ros` robot class | Done against the mock driver: features match `xlerobot_2wheels`, command → joint state 25 ms at 30 Hz, 15° step bound applies |
 | Skill runner node + `skills.yaml` | Run cycle tested with a fake session (success, VLM "no" then "yes", timeout, refusal, Foxglove stop, runs.csv) |
-| `LeRobotSession` (RolloutController) | Session flags parse through LeRobot's parser (SmolVLA, 3 cameras, sentry recording); not yet run: needs robot's cameras |
+| `LeRobotSession` (RolloutController) | Butler SmolVLA on Orin, 3 cameras, sentry recording (H.264 live), 31 recorded runs in 6 sessions |
 
 ## LeRobot support
 
@@ -82,6 +82,11 @@ Outcome labels in the dataset itself use LeRobot's standard per-frame features (
 
 The flywheel harvest (filtered behaviour cloning) keeps episodes ending in success, after a quick video check for `auto` outcomes
 
+Tools:
+- `skill_trials` (trial loop, s / f / d verdict keys, Enter skips. Note as position, orientation, arm, misc)
+- `training/review_runs.py` (bulk review in FiftyOne; notes become side / orientation / arm fields and failure-mode tags)
+- `training/harvest_runs.py` (labels in, verified successes kept, merged)
+
 ## Interfaces: `xlerobot_interfaces`
 
 ROS 2 actions are for long-running work with feedback and cancel. Python packages can't generate interfaces, so a small ament_cmake package holds them:
@@ -130,9 +135,9 @@ Server behaviour (`xlerobot_policy/skill_runner`):
 - **Done:** every arm joint back within 5° of run's start (rest) pose and moving < 3° over 2 s, after first
   5 s (demos end at rest; policy keeps correcting by 1-3 degrees, so first rule of < 1° stillness rarely fired),
   confirmed by skill's VLM question when set, or a yes on periodic VLM check (~every 5 s, robot keeps acting); then `reset()`
-- **Stalled:** moving < 3° for 8 s while away from rest (hovering after a missed grasp): `reset()` → `stalled`
+- **Stalled:** moving < 3° for 8 s while away from rest (a real hang): `reset()` → `stalled`
 - **Timeout:** `reset()` → `timeout`
-- Rules and thresholds: rest rule fires earlier than stillness rule for must bimanual bucket placement. Tidy failures never return to rest
+- Rules and thresholds: rest rule fires earlier than stillness rule for most bimanual bucket placements. Tidy failures never return to rest and don't hover either: policy keeps searching (6-50° per 8 s), so stalled rarely fires and 55 s timeout (longest tidy demo) ends them
 - **Foxglove** can't call actions (see `nav_skills.py`): `/skills/run_<skill>` Trigger services send the goal
   internally; results also go to `/skills/status` like navigation's
 
