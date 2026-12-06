@@ -5,6 +5,10 @@ xlerobot_driver stays the only owner of the servo buses (docs/skill_runner.md):
         plus the USB cameras through LeRobot's own camera classes, exactly as xlerobot_2wheels reads them
     action: arm targets -> /joint_commands (JointState, ROS units). Base velocities are not sent
         (skills run docked, base stays with twist_mux and Nav2)
+    images: while connected, a thread publishes each camera's newest frame as JPEG on
+        /<image_topic_prefix>/<camera>/image/compressed at ~image_publish_hz, independent of the control loop:
+        Foxglove shows cameras during skills, while Nav2 drives between skills, and when idle.
+        Planner can look() (same topics as xlerobot_ui's usb_cams.py, which serves them when LeRobot doesn't hold cameras)
 Features and robot_type match xlerobot_2wheels (use_head=false), so recorded episodes merge with earlier datasets
 Run xlerobot_driver with write_joints_on_arrival:=true (no timer between command and bus write)
 
@@ -25,7 +29,7 @@ from lerobot.robots import Robot, RobotConfig
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import CompressedImage, JointState
 
 from xlerobot_driver.conversions import ARM_JOINTS, hardware_to_ros_position, ros_to_hardware_position
 
@@ -41,6 +45,10 @@ class XLeRobotROSConfig(RobotConfig):
     base_velocity_topic: str = "base_velocity"
     state_timeout_s: float = 0.5       # observation refused when driver's joint states are older (driver stopped)
     connect_timeout_s: float = 10.0    # wait this long for first joint state
+    publish_images: bool = True        # republish camera frames as JPEG for Foxglove / look()
+    image_topic_prefix: str = "cams"
+    image_publish_hz: float = 5.0
+    image_jpeg_quality: int = 70
 
 
 class XLeRobotROS(Robot):
@@ -62,6 +70,9 @@ class XLeRobotROS(Robot):
         self._positions_time = 0.0
         self._base = dict.fromkeys(BASE_KEYS, 0.0)
         self._owns_rclpy = False
+        self._image_pubs: dict[str, Any] = {}
+        self._image_thread: threading.Thread | None = None
+        self._image_stop = threading.Event()
 
     @cached_property
     def observation_features(self) -> dict[str, type | tuple]:
@@ -97,6 +108,9 @@ class XLeRobotROS(Robot):
         self._node.create_subscription(TwistStamped, self.config.base_velocity_topic, self._on_base_velocity,
                                        qos_profile_sensor_data)
         self._commands = self._node.create_publisher(JointState, self.config.joint_command_topic, 10)
+        if self.config.publish_images and self.cameras:
+            self._image_pubs = {name: self._node.create_publisher(
+                CompressedImage, f"{self.config.image_topic_prefix}/{name}/image/compressed", 1) for name in self.cameras}
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
         self._spin = threading.Thread(target=self._executor.spin, daemon=True)
@@ -111,6 +125,10 @@ class XLeRobotROS(Robot):
             time.sleep(0.02)
         for cam in self.cameras.values():
             cam.connect()
+        if self._image_pubs:
+            self._image_stop.clear()
+            self._image_thread = threading.Thread(target=self._publish_images, daemon=True)
+            self._image_thread.start()
 
     def _has_all_joints(self) -> bool:
         with self._lock:
@@ -138,6 +156,27 @@ class XLeRobotROS(Robot):
             obs[key] = cam.async_read()
         return obs
 
+    def _publish_images(self) -> None:
+        """Newest frame of each camera as JPEG every 1 / image_publish_hz s, in its own thread (not the control loop)."""
+        import cv2  # LeRobot's camera dependency
+        period = 1.0 / self.config.image_publish_hz
+        while not self._image_stop.wait(period):
+            node = self._node
+            if node is None:
+                continue
+            stamp = node.get_clock().now().to_msg()
+            for name, pub in self._image_pubs.items():   # LeRobot cameras deliver RGB, async_read is thread-safe
+                try:
+                    frame = self.cameras[name].async_read()
+                except (TimeoutError, RuntimeError, ConnectionError):   # camera hiccup: skip this frame, keep going
+                    continue
+                ok, jpg = cv2.imencode(".jpg", cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
+                                       [cv2.IMWRITE_JPEG_QUALITY, self.config.image_jpeg_quality])
+                if ok:
+                    msg = CompressedImage(format="jpeg", data=jpg.tobytes())
+                    msg.header.stamp, msg.header.frame_id = stamp, f"{name}_camera"
+                    pub.publish(msg)
+
     def send_action(self, action: dict[str, Any]) -> dict[str, Any]:
         if self._node is None:
             raise ConnectionError(f"{self} is not connected")
@@ -154,6 +193,11 @@ class XLeRobotROS(Robot):
         pass   # driver keeps arms at their last target
 
     def disconnect(self) -> None:
+        self._image_stop.set()
+        if self._image_thread is not None:
+            self._image_thread.join(timeout=2.0)
+            self._image_thread = None
+        self._image_pubs = {}
         for cam in self.cameras.values():
             if cam.is_connected:
                 cam.disconnect()

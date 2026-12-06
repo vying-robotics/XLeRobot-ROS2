@@ -3,9 +3,12 @@ import threading
 import time
 import unittest
 
+import cv2
+import numpy as np
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from sensor_msgs.msg import CompressedImage
 
 from xlerobot_driver.driver_node import XLeRobotDriver
 from xlerobot_policy.xlerobot_ros import XLeRobotROS, XLeRobotROSConfig
@@ -13,6 +16,24 @@ from xlerobot_policy.xlerobot_ros import XLeRobotROS, XLeRobotROSConfig
 # xlerobot_2wheels features with use_head=false (its _state_ft), same order
 EXPECTED = [f"{side}_arm_{j}.pos" for side in ("left", "right")
             for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")] + ["x.vel", "theta.vel"]
+
+
+class FakeCamera:
+    """Stands in for a LeRobot camera: RGB frames with a red left half."""
+
+    def __init__(self):
+        self.is_connected = False
+        self.frame = np.zeros((480, 640, 3), np.uint8)
+        self.frame[:, :320, 0] = 255
+
+    def connect(self):
+        self.is_connected = True
+
+    def async_read(self):
+        return self.frame
+
+    def disconnect(self):
+        self.is_connected = False
 
 
 class XLeRobotROSTests(unittest.TestCase):
@@ -66,6 +87,31 @@ class XLeRobotROSTests(unittest.TestCase):
         self.robot.send_action({**target, "left_arm_shoulder_pan.pos": start + 40.0})
         time.sleep(0.2)
         self.assertAlmostEqual(self.robot.get_observation()["left_arm_shoulder_pan.pos"], start + 15.0, places=6)
+
+    def test_camera_frames_republished_for_foxglove(self):
+        """Camera frames go out as JPEG on cams/<name>/image/compressed at ~5 Hz, colours intact, with or without a policy loop."""
+        robot = XLeRobotROS(XLeRobotROSConfig(image_publish_hz=5.0))
+        robot.cameras = {"head": FakeCamera()}
+        robot.connect()
+        got = []
+        listener = rclpy.create_node("image_listener")
+        listener.create_subscription(CompressedImage, "cams/head/image/compressed", got.append, 10)
+        ex = SingleThreadedExecutor()
+        ex.add_node(listener)
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 1.2:   # no get_observation: idle, as while Nav2 drives between skills
+            ex.spin_once(timeout_sec=0.03)
+        for _ in range(10):
+            ex.spin_once(timeout_sec=0.05)
+        robot.disconnect()
+        listener.destroy_node()
+        self.assertGreaterEqual(len(got), 3)
+        self.assertLessEqual(len(got), 8)   # ~5 Hz, not every frame
+        img = cv2.imdecode(np.frombuffer(bytes(got[-1].data), np.uint8), cv2.IMREAD_COLOR)
+        self.assertEqual(img.shape, (480, 640, 3))
+        self.assertGreater(img[240, 100, 2], 200)   # red stays red: RGB -> BGR before encoding
+        self.assertLess(img[240, 500, 2], 50)
+        self.assertEqual(got[-1].header.frame_id, "head_camera")
 
 
 if __name__ == "__main__":
