@@ -97,7 +97,7 @@
     },
     "Image!front": {
       "imageMode": {
-        "imageTopic": "/zed_front/zed_node/rgb/color/rect/image"
+        "imageTopic": "/zed_front/zed_node/rgb/color/rect/image/compressed"
       }
     },
     "RawMessages!status": {
@@ -185,6 +185,26 @@
       "buttonTooltip": "call /skills/go_to_room_left",
       "buttonColor": "#388e3c",
       "editingMode": false
+    },
+    "Image!rear": {
+      "imageMode": {
+        "imageTopic": "/zed_rear/zed_node/rgb/color/rect/image/compressed"
+      }
+    },
+    "Image!head": {
+      "imageMode": {
+        "imageTopic": "/cams/head/image/compressed"
+      }
+    },
+    "Image!left_wrist": {
+      "imageMode": {
+        "imageTopic": "/cams/left_wrist/image/compressed"
+      }
+    },
+    "Image!right_wrist": {
+      "imageMode": {
+        "imageTopic": "/cams/right_wrist/image/compressed"
+      }
     }
   },
   "globalVariables": {},
@@ -196,7 +216,27 @@
     "first": "3D!nav",
     "second": {
       "first": {
-        "first": "Image!front",
+        "first": {
+          "first": {
+            "first": "Image!front",
+            "second": "Image!rear",
+            "direction": "row",
+            "splitPercentage": 50
+          },
+          "second": {
+            "first": "Image!head",
+            "second": {
+              "first": "Image!left_wrist",
+              "second": "Image!right_wrist",
+              "direction": "row",
+              "splitPercentage": 50
+            },
+            "direction": "row",
+            "splitPercentage": 33
+          },
+          "direction": "column",
+          "splitPercentage": 50
+        },
         "second": "RawMessages!status",
         "direction": "column",
         "splitPercentage": 85
