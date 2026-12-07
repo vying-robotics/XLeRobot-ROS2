@@ -6,6 +6,7 @@ Operator UI for command, control, and perception: Foxglove with the bridge on th
 | --- | --- |
 | `launch/ui.launch.py` | Foxglove bridge (`ws://<robot>:8765`) + navigation skills node (`xlerobot_navigation`) |
 | `config/foxglove_recording_layout.json` | Layout for recording demos (`training/record_real.sh --display_mode=foxglove`, port 8766): head camera on top, both wrist cameras below |
+| `config/foxglove_trials_layout.json` | Same view for skill-runner trials (bridge, port 8765): runner republishes its cameras on `/cams/<name>/image/compressed` (~5 Hz) |
 | `config/foxglove_layout.json` | Foxglove layout (panels below), 3D map shows cart footprint (red) and heading arrow (green, `/ui/heading`, published by launch) |
 
 ## Use

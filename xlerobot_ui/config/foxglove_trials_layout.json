@@ -1,0 +1,34 @@
+{
+  "configById": {
+    "Image!head": {
+      "imageMode": {
+        "imageTopic": "/cams/head/image/compressed"
+      }
+    },
+    "Image!left_wrist": {
+      "imageMode": {
+        "imageTopic": "/cams/left_wrist/image/compressed"
+      }
+    },
+    "Image!right_wrist": {
+      "imageMode": {
+        "imageTopic": "/cams/right_wrist/image/compressed"
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "first": "Image!head",
+    "second": {
+      "first": "Image!left_wrist",
+      "second": "Image!right_wrist",
+      "direction": "row"
+    },
+    "direction": "column",
+    "splitPercentage": 55
+  }
+}
