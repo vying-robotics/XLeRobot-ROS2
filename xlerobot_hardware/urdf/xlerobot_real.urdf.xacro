@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- XLeRobot description plus ros2_control block for the real servos (xlerobot_hardware/XLeRobotSystem).
+     Same joints and controllers as twin (xlerobot_sim/urdf/xlerobot_mujoco.urdf.xacro), hardware:=real -->
+<robot name="xlerobot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="port1" default="/dev/xlerobot_left"/>
+  <xacro:arg name="port2" default="/dev/xlerobot_right"/>
+  <xacro:arg name="calibration_file" default=""/>   <!-- LeRobot calibration: ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels/xlerobot.json -->
+  <xacro:arg name="joint_map_file" default="$(find xlerobot_sim)/config/twin_bridge.yaml"/>
+
+  <xacro:include filename="$(find xlerobot_description)/urdf/xlerobot.urdf.xacro"/>
+  <xacro:include filename="$(find xlerobot_description)/urdf/xlerobot_ros2_control.xacro"/>
+
+  <xacro:xlerobot_ros2_control hardware="real" port1="$(arg port1)" port2="$(arg port2)"
+                               calibration_file="$(arg calibration_file)" joint_map_file="$(arg joint_map_file)"/>
+</robot>

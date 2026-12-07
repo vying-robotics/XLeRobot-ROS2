@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!-- ros2_control block for XLeRobot's arms and base, one switch between twin and robot, same joints and controllers
+     (xlerobot_sim/config/controllers.yaml):
+       hardware:=mujoco  twin: mujoco_ros2_control drives each joint through MJCF actuator of the same name
+       hardware:=real    robot: xlerobot_hardware/XLeRobotSystem on the two servo buses; per joint its bus, servo id
+                         and LeRobot motor name (calibration file and twin_bridge.yaml signs / offsets give the units) -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="xlerobot_rc_joint" params="hardware name command bus:=0 id:=0 motor:=''">
+    <joint name="${name}">
+      <command_interface name="${command}"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <xacro:if value="${hardware == 'real'}">
+        <param name="bus">${bus}</param>
+        <param name="id">${id}</param>
+        <param name="motor">${motor}</param>
+      </xacro:if>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="xlerobot_rc_arm" params="hardware side chain bus">
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Rotation_${chain}" command="position" bus="${bus}" id="1" motor="${side}_arm_shoulder_pan"/>
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Pitch_${chain}" command="position" bus="${bus}" id="2" motor="${side}_arm_shoulder_lift"/>
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Elbow_${chain}" command="position" bus="${bus}" id="3" motor="${side}_arm_elbow_flex"/>
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Wrist_Pitch_${chain}" command="position" bus="${bus}" id="4" motor="${side}_arm_wrist_flex"/>
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Wrist_Roll_${chain}" command="position" bus="${bus}" id="5" motor="${side}_arm_wrist_roll"/>
+    <xacro:xlerobot_rc_joint hardware="${hardware}" name="Jaw_${chain}" command="position" bus="${bus}" id="6" motor="${side}_arm_gripper"/>
+  </xacro:macro>
+
+  <!-- hardware: mujoco | real. mujoco: task, headless. real: ports, LeRobot calibration file, joint map (twin_bridge.yaml) -->
+  <xacro:macro name="xlerobot_ros2_control"
+               params="hardware task:=bucket_tray headless:=false port1:=/dev/xlerobot_left port2:=/dev/xlerobot_right
+                       calibration_file:='' joint_map_file:=''">
+    <xacro:if value="${hardware == 'mujoco'}">
+      <ros2_control name="MujocoSystem" type="system">
+        <hardware>
+          <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
+          <param name="mujoco_model">$(find xlerobot_sim)/mjcf/scene_${task}.xml</param>
+          <param name="initial_keyframe">rest</param>
+          <param name="headless">${str(headless).lower()}</param>   <!-- xacro makes it a bool: keep "false" / "true" -->
+          <param name="sim_speed_factor">1.0</param>
+        </hardware>
+        <!-- Arms, grippers included. The head is left out: its servos are disconnected on the robot (the sim holds it at 0) -->
+        <xacro:xlerobot_rc_arm hardware="${hardware}" side="left" chain="L" bus="1"/>
+        <xacro:xlerobot_rc_arm hardware="${hardware}" side="right" chain="R" bus="2"/>
+        <!-- Base -->
+        <xacro:xlerobot_rc_joint hardware="${hardware}" name="left_wheel_joint" command="velocity"/>
+        <xacro:xlerobot_rc_joint hardware="${hardware}" name="right_wheel_joint" command="velocity"/>
+      </ros2_control>
+    </xacro:if>
+
+    <xacro:if value="${hardware == 'real'}">
+      <ros2_control name="XLeRobotSystem" type="system">
+        <hardware>
+          <plugin>xlerobot_hardware/XLeRobotSystem</plugin>
+          <param name="port1">${port1}</param>                      <!-- bus 1: left arm (+ head, not used) -->
+          <param name="port2">${port2}</param>                      <!-- bus 2: right arm + wheels -->
+          <param name="baudrate">1000000</param>
+          <param name="timeout_ms">50</param>
+          <param name="calibration_file">${calibration_file}</param>  <!-- LeRobot's xlerobot_2wheels calibration -->
+          <param name="joint_map_file">${joint_map_file}</param>      <!-- twin_bridge.yaml: LeRobot -> URDF signs, offsets -->
+          <param name="max_step_deg">15.0</param>                   <!-- per write, as xlerobot_driver (max_relative_target_degrees) -->
+          <param name="wheel_max_raw">3000</param>                  <!-- as xlerobot_2wheels _body_to_wheel_raw -->
+          <param name="expected_pid">16,43,0</param>                <!-- P, D, I set by LeRobot's configure (EEPROM): checked, never written -->
+          <param name="check_eeprom">true</param>
+          <param name="bus2_acceleration">254</param>               <!-- RAM; LeRobot's configure writes it on bus 2 only -->
+          <param name="disable_torque_on_deactivate">true</param>   <!-- as xlerobot_driver (disable_torque_on_disconnect) -->
+        </hardware>
+        <xacro:xlerobot_rc_arm hardware="${hardware}" side="left" chain="L" bus="1"/>
+        <xacro:xlerobot_rc_arm hardware="${hardware}" side="right" chain="R" bus="2"/>
+        <xacro:xlerobot_rc_joint hardware="${hardware}" name="left_wheel_joint" command="velocity" bus="2" id="9" motor="base_left_wheel"/>
+        <xacro:xlerobot_rc_joint hardware="${hardware}" name="right_wheel_joint" command="velocity" bus="2" id="10" motor="base_right_wheel"/>
+      </ros2_control>
+    </xacro:if>
+  </xacro:macro>
+</robot>

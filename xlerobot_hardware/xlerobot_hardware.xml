@@ -1,0 +1,7 @@
+<library path="xlerobot_hardware">
+  <class name="xlerobot_hardware/XLeRobotSystem"
+         type="xlerobot_hardware::XLeRobotSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>XLeRobot arms and wheels on two Feetech STS3215 buses, units identical to LeRobot's</description>
+  </class>
+</library>
