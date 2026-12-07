@@ -1,0 +1,7 @@
+# Real-robot overrides on top of xlerobot_sim/config/controllers.yaml (twin's controllers), loaded after it
+diff_drive_controller:
+  ros__parameters:
+    # Effective wheelbase 0.518 m from turn tests (docs/hardware.md: wheels scrub when turning on the spot)
+    # over measured 0.51 m tire center to tire center: scales both wheel commands and odometry
+    # (checked on fake buses: 0.3 rad/s -> wheels 1.253 rad/s, odometry 0.300). The twin keeps 1.0
+    wheel_separation_multiplier: 1.016

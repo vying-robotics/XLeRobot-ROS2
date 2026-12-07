@@ -1,63 +1,48 @@
-# ros2_control on the real robot (draft, Dec 4)
+# ros2_control on the real robot
 
-Replaces `xlerobot_driver` (custom Python node on LeRobot's `xlerobot_2wheels` plugin) with a ros2_control hardware plugin, so robot runs the twin's controllers: `joint_state_broadcaster`, `arms_controller` (forward position commands, 12 joints) and `diff_drive_controller` (base velocity, odometry, TF), from `xlerobot_sim/config/controllers.yaml`.
+`xlerobot_hardware` is a ros2_control hardware plugin for XLeRobot's Feetech servos. It lets the real robot run the twin's
+controllers (`xlerobot_sim/config/controllers.yaml`), replacing the Python `xlerobot_driver`:
 
+- `joint_state_broadcaster`: `/joint_states` (URDF names, radians)
+- `arms_controller`: 12 arm joints, position commands on `/arms_controller/commands`
+- `diff_drive_controller`: base velocity on `/diff_drive_controller/cmd_vel` (TwistStamped), odometry + TF
 
-Plan: `proposal/four-week-plan.md`, "Future work". 
-
-Software done and tested without servos; nothing run on the robot yet.
-
-## Design
+## How it fits together
 
 ```
-arms_controller, diff_drive_controller, joint_state_broadcaster     (same controllers as twin)
-        │ position / velocity command and state interfaces, URDF units (rad, rad/s)
+arms_controller, diff_drive_controller, joint_state_broadcaster      (same controllers as the twin)
+        │ URDF units (rad, rad/s)
         ▼
-xlerobot_hardware/XLeRobotSystem          hardware:=real           mujoco_ros2_control   hardware:=mujoco (twin)
-        │ units: URDF <-> LeRobot (twin_bridge.yaml) <-> raw ticks (LeRobot calibration)
+XLeRobotSystem (hardware:=real)                      mujoco_ros2_control (hardware:=mujoco, twin)
+        │ URDF ↔ LeRobot units (twin_bridge.yaml) ↔ raw ticks (LeRobot calibration)
         ▼
-FeetechBus x 2 (Feetech protocol, sync read / sync write)  ──►  bus 1: left arm (1-6)   
-                                                            bus 2: right arm (1-6), wheels (9, 10)
+FeetechBus × 2 ──► bus 1: left arm (ids 1–6)      bus 2: right arm (ids 1–6), wheels (ids 9, 10)
 ```
 
-| Piece | File |
+| Piece | Where (`src/`) |
 | --- | --- |
-| Hardware plugin | `src/xlerobot_hardware/src/xlerobot_system.cpp` (+ `include/.../xlerobot_system.hpp`, `xlerobot_hardware.xml`) |
-| Feetech bus and protocol | `src/xlerobot_hardware/src/feetech_bus.cpp`: packets, checksum, sign-magnitude words. Registers as rustypot's STS3215 definition (LeRobot 0.7); echo-tolerant receive (works whether or not the USB adapter echoes) |
-| Unit conversions | `src/xlerobot_hardware/src/conversions.cpp`: LeRobot 0.7 `_normalize` / `_unnormalize` (DEGREES, gripper RANGE_0_100, drive mode in software as for Feetech), `xlerobot_driver` + `twin_bridge` (sign, offset, gripper angles), `xlerobot_2wheels` wheel speeds (left motor mirrored, scaling to 3000, Python rounding) |
-| ros2_control block | `src/xlerobot_description/urdf/xlerobot_ros2_control.xacro`: one macro, `hardware:=mujoco` or `real`, same joints. Real joints carry bus, servo id, and LeRobot motor name |
-| Twin URDF | `src/xlerobot_sim/urdf/xlerobot_mujoco.urdf.xacro` now calls macro (`hardware="mujoco"`). Expanded URDF identical to before |
-| Real URDF and launch | `src/xlerobot_hardware/urdf/xlerobot_real.urdf.xacro`, `launch/real_hardware.launch.py` (robot_state_publisher, ros2_control_node at 50 Hz, the three spawners; not wired into navigation / bringup) |
+| Plugin | `xlerobot_hardware/src/xlerobot_system.cpp` |
+| Servo protocol | `xlerobot_hardware/src/feetech_bus.cpp` (STS3215 registers as in LeRobot 0.7) |
+| Unit conversions | `xlerobot_hardware/src/conversions.cpp` (same maths and rounding as LeRobot + `xlerobot_driver` + `twin_bridge`) |
+| ros2_control block | `xlerobot_description/urdf/xlerobot_ros2_control.xacro` (one macro for twin and robot) |
+| Real robot URDF + launch | `xlerobot_hardware/urdf/xlerobot_real.urdf.xacro`, `xlerobot_hardware/launch/real_hardware.launch.py` |
+| Real-robot overrides | `xlerobot_hardware/config/real_robot.yaml` (see notes below) |
 
-Plugin lifecycle:
+What the plugin does in each lifecycle step:
 
-| Step | What it does |
+| Step | Does |
 | --- | --- |
-| init | Reads LeRobot calibration (`~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels/xlerobot.json`) and `twin_bridge.yaml`. Checks each joint's bus / id / motor against them |
-| configure | Opens both buses (1 Mbaud), reads every servo's model number (STS3215) |
-| activate | Checks EEPROM LeRobot's configure set (arms: position mode, P/D/I 16/43/0; wheels: velocity mode) and refuses on a mismatch; writes acceleration 254 on bus 2 (RAM, as `configure_motors`). goals = present positions, wheels 0, then torque on: nothing moves |
-| read | One sync read of position + velocity per bus. Arm positions to URDF radians, wheel speeds to rad/s (wheel position integrated for `diff_drive_controller`) |
-| write | Arm targets clamped to ±15° (LeRobot units, grippers ±15 %) around last read, as the driver's `max_relative_target_degrees`. One sync write per bus. Wheel velocities as plugin's `_body_to_wheel_raw` |
-| deactivate / shutdown | Wheels 0, torque off (arms go limp, as driver on disconnect) |
+| init | Loads the LeRobot calibration and `twin_bridge.yaml`; checks every joint's bus, id and motor |
+| configure | Opens both buses (1 Mbaud), checks every servo answers as an STS3215 |
+| activate | Checks the gains and modes LeRobot set (refuses on a mismatch), sets goals = present positions, torque on: **nothing moves** |
+| read / write | One sync read and one sync write per bus per cycle; arm targets limited to ±15° from the last reading |
+| deactivate | Wheels stop, torque off (arms go limp) |
 
-Never written: EEPROM registers (gains, modes, calibration, ids). Gains and modes are checked instead, `check_eeprom:=false` skips check.
+The plugin never writes the servos' stored settings (gains, modes, calibration, ids).
 
-## Tests (all without servos)
+## Software tests (no servos)
 
-Run in `xlerobot-bimanual:jazzy-dev` image (ROS 2 Jazzy, ros2_control 4.50, Jetson's LeRobot 0.7.0):
-
-| Test | Covers | Result (Dec 4) |
-| --- | --- | --- |
-| `test/test_protocol.cpp` | Packets, checksum, sign-magnitude, status parsing (garbage, bad checksum, partial) | Pass |
-| `test/test_conversions.cpp` | C++ against Python stack itself on the robot's calibration: 6890 arm cases (raw → degrees / percent → URDF, and back), 425 wheel command pairs, raw → wheel speed; **bit-exact** | Pass |
-| `test/test_fake_bus.cpp` | `FeetechBus` against a fake servo bus on pseudo-terminal: model number, write, sync read / write, missing servo. An echoing adapter | Pass |
-| `test/test_system.cpp` | Plugin's lifecycle on two fake buses: init errors, missing servo at configure, activation holds present pose without EEPROM writes, wrong EEPROM refused, read matches Python stack, step bound, wheels, deactivate | Pass |
-| `test/cm_smoke.sh` + `cm_check.py` | `real_hardware.launch.py` on fake buses (`fake_feetech_buses`): 3 controllers active, `/joint_states` (arms at mid range the twin's zero-pose offsets), an `arms_controller` command moves only Elbow_R (+0.05 rad), 0.1 m/s on `diff_drive_controller` → both wheels +1.61 rad/s (0.1 / 0.062) | Pass |
-| Twin | Expanded `xlerobot_mujoco.urdf.xacro`: `<ros2_control>` block and the rest identical to main | As before |
-
-Re-run Dec 7 after fast-forwarding the branch to main (`a43a7fd`, wheel separation 0.51 m): 22 / 22 tests and the controller-manager smoke test pass; the twin's expanded `<ros2_control>` block matches main element by element (63 elements, same order). The Jetson has every dependency (ros2_control 4.50, controllers 4.43), so the package builds there.
-
-Commands (from repo root):
+From the repo root, in the Jazzy dev image:
 
 ```bash
 docker run --rm -v "$PWD":/wt:ro xlerobot-bimanual:jazzy-dev bash -lc '
@@ -67,34 +52,36 @@ docker run --rm -v "$PWD":/wt:ro xlerobot-bimanual:jazzy-dev bash -lc '
   source install/setup.bash && src/xlerobot_hardware/test/cm_smoke.sh build/xlerobot_hardware'
 ```
 
-Fixture regeneration: `test/generate_fixture.py` (docstring has the command). It reproduces `test/fixtures/conversions.json` byte for byte with LeRobot 0.7.0
+Covers: the servo protocol, conversions bit-exact against the Python stack on the robot's calibration (6,890 arm and
+425 wheel cases), the bus against a fake servo bus, the plugin lifecycle, and the full launch on fake buses
+(`cm_smoke.sh`). Fixture: `test/generate_fixture.py` regenerates `test/fixtures/conversions.json`.
 
-## Robot test procedure (not done: robot off)
+## Robot test procedure
 
-Stop `xlerobot_driver` first (one process per serial port). Power up as `docs/hardware.md`. Keep power bank
-switch at hand for steps 2–4.
+**Before you start**
 
-1. **Torque-off read comparison:** launch with `xlerobot_driver` first and record `/joint_states` (driver names,
-   radians) while moving each joint by hand through its range, arms limp. Then, the same with `real_hardware.launch.py` and torque off (a debug parameter or deactivate right after activate). Convert driver values through `twin_bridge` and compare: **< 0.1°** on every joint, grippers included. Catches sign, offset and calibration errors before anything moves
-2. **Slow moves, arms clear of table:** activate (must not move), then small `arms_controller` steps per joint
-   (a few degrees). Check 15° bound with a deliberate larger step. Check hold and the torque-off on deactivate
-3. **Wheels lifted**: `diff_drive_controller` forward / turn / stop, direction of both wheels, `cmd_vel_timeout` stop after 0.25 s, odometry against commanded speed
-4. **On the floor:** short drives, then repeat docking gate (5 / 5 docks within 1.4 cm), since odometry and TF now come from `diff_drive_controller`
-5. **Leader-arm teleop** through `arms_controller`
-6. **Policy check:** the skill runner's 10 trials (SmolVLA real + sim vs its 14 / 20 in E1, velocity jumps vs 150 / min)
+- Build the workspace on the robot; run everything from the repo root
+- Stop `xlerobot_driver` and anything else using the servo buses (the scripts refuse to start otherwise)
+- Power up as in `docs/hardware.md`; keep the power bank switch within reach (switching it off stops everything)
+- The calibration is found like LeRobot does (`HF_LEROBOT_HOME`, else `HF_HOME/lerobot`); export `HF_HOME` if yours isn't
+  in `~/.cache/huggingface`
 
-Measure along the way: read + write time per control cycle at 1 Mbaud (decides `update_rate`, 50 Hz default; twin runs 100), and whether USB adapters echo (the bus code handles both)
+Each robot script runs through `test/robot/with_plugin.sh`: it launches the plugin (holding the present pose), runs the
+test, then turns torque off and stops, printing the control-loop overruns.
 
-## Integration not done yet
+| Step | Setup | Command (`T=src/xlerobot_hardware/test/robot`) | Pass |
+| --- | --- | --- | --- |
+| 1. Read comparison (no motion) | Arms at rest; repeat after moving pans, wrist rolls, grippers by hand and propping a forearm | `$T/read_compare.sh` | Every joint < 0.1° from the LeRobot reference |
+| 2. Arm moves | Arms at rest, clear of everything | `$T/with_plugin.sh $T/arm_moves.py` | Each joint follows a 3° step (residual ≤ 2°), 25° wrist-roll step reached, 5 s hold within 1° |
+| 3. Wheels lifted | Base on blocks, wheels free; tape mark on each tyre | `$T/with_plugin.sh $T/wheels_lifted.py` | Wheel speeds as expected, forward / left turn in the right direction, stop < 0.5 s after the last command |
+| 4. Floor + docking | Once wired into bringup / navigation | Short drives, then the docking gate | 5 / 5 docks within 1.4 cm |
+| 5. Leader-arm teleop | Once wired into bringup / navigation | Teleop through `arms_controller` | Same feel as with the driver |
+| 6. Policy check | Once wired into bringup / navigation | Skill runner, 10 trials (SmolVLA real + sim) | Close to its 14 / 20 in E1 |
 
-| Step | Today | With ros2_control |
-| --- | --- | --- |
-| Bringup / navigation launch | `xlerobot_driver` in `robot.launch.py` | `ros2_control_node` + spawners (from `real_hardware.launch.py`) |
-| Base commands | twist_mux → `cmd_vel` (Twist) → driver | twist_mux → `diff_drive_controller/cmd_vel` (TwistStamped: `twist_mux` stamped output or a stamper) |
-| Odometry | `xlerobot_navigation/scripts/wheel_odometry.py` from `/base_velocity` | `diff_drive_controller` odom + TF; retire `wheel_odometry.py` |
-| Twin | `twin_bridge.py` maps driver topics onto the twin's controllers | Robot and twin share the controllers; retire `twin_bridge.py` |
-| Policy I/O | `xlerobot_ros` on `/joint_commands` and `/joint_states` | `xlerobot_ros` on `/arms_controller/commands` (Float64MultiArray, URDF order and units) and `/joint_states` in URDF names, converting with the same joint map |
-| Leader-arm teleop, Foxglove | Driver topics | `/arms_controller/commands`; Foxglove layouts' topics |
-| Head servos (bus 1, ids 7–8) | `set_head.py` while nothing else runs | Not in the plugin (head disabled); `set_head.py` still needs the buses free, so set the head before launching |
-| Voltage check | `tools/check_voltage.py` opens the buses | Before launch, or a plugin state interface / diagnostic later |
-| Demo recording | `record_real.sh` via LeRobot, driver stopped | Same, `ros2_control_node` stopped |
+## Notes from the robot tests
+
+- **Turning:** `config/real_robot.yaml` sets `wheel_separation_multiplier: 1.016` for real robot only (effective
+  wheelbase 0.518 m from turn tests in `docs/hardware.md`, measured geometry 0.51 m); it scales commands and odometry. When turning on the spot wheel servos deliver ~2 % less speed than commanded (straight driving is exact)
+- **Grippers** don't respond to very small steps (3°); 15° works
+- **Timing:** 50 Hz runs without overruns (read + write fit in 20 ms); 100 Hz is untried. Controller manager warns that real-time scheduling isn't permitted; harmless at 50 Hz
+- **Bus acceleration:** bus 2 (right arm, wheels) gets acceleration 254 as LeRobot sets it; bus 1 (left arm) keeps power-on 0 (no ramp), same as in all recorded data
