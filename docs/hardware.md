@@ -128,7 +128,7 @@ After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the he
 | Parameter | LeRobot default | Measured (m) |
 | --- | --- | --- |
 | Wheel radius | 0.05 m | 0.062 (drive test: 1.00 m commanded → about 1.0 m, no drift) |
-| Wheel separation (physical, between tire centers) | 0.60 m | 0.505 (URDF, sim) |
+| Wheel separation (physical, between tire centers) | 0.60 m | 0.51 (measured; URDF, sim) |
 | Wheelbase for control and odometry (effective) | | **0.518** (driver, LeRobot scripts) |
 | Left wheel direction sign | -1 | -1 (verified mirrored left wheel motor) |
 
