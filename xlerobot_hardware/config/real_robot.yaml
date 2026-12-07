@@ -5,3 +5,6 @@ diff_drive_controller:
     # over measured 0.51 m tire center to tire center: scales both wheel commands and odometry
     # (checked on fake buses: 0.3 rad/s -> wheels 1.253 rad/s, odometry 0.300). The twin keeps 1.0
     wheel_separation_multiplier: 1.016
+    # Odometry covariances as wheel_odometry.py's (robot_localization EKF fuses vx, vy, vyaw): x, y, z, roll, pitch, yaw
+    pose_covariance_diagonal: [0.01, 0.01, 1000000.0, 1000000.0, 1000000.0, 0.03]
+    twist_covariance_diagonal: [0.002, 0.001, 1000000.0, 1000000.0, 1000000.0, 0.01]

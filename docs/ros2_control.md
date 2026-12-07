@@ -74,11 +74,11 @@ test, then turns torque off and stops, printing the control-loop overruns.
 | 1. Read comparison (no motion) | Arms at rest; repeat after moving pans, wrist rolls, grippers by hand and propping a forearm | `$T/read_compare.sh` | Every joint < 0.1° from the LeRobot reference |
 | 2. Arm moves | Arms at rest, clear of everything | `$T/with_plugin.sh $T/arm_moves.py` | Each joint follows a 3° step (residual ≤ 2°), 25° wrist-roll step reached, 5 s hold within 1° |
 | 3. Wheels lifted | Base on blocks, wheels free; tape mark on each tyre | `$T/with_plugin.sh $T/wheels_lifted.py` | Wheel speeds as expected, forward / left turn in the right direction, stop < 0.5 s after the last command |
-| 4. Floor + docking | Once wired into bringup / navigation | Short drives, then the docking gate | 5 / 5 docks within 1.4 cm |
+| 4. Floor + docking | Robot at dock, on battery power, supervised | `ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control teleop:=false` + localization, docking, UI as usual; a 1 m drive and a 90° turn against a tape measure, then 5 × undock → across room → dock, `xlerobot-tools/docking/dock_err.py` after each | Drive within ~2 cm, turn within a few degrees; 5 / 5 docks within 1.4 cm (driver: mean 1.2 cm) |
 | 5. Leader-arm teleop | Once wired into bringup / navigation | Teleop through `arms_controller` | Same feel as with the driver |
 | 6. Policy check | Once wired into bringup / navigation | Skill runner, 10 trials (SmolVLA real + sim) | Close to its 14 / 20 in E1 |
 
-## Notes from the robot tests
+## Notes from robot tests
 
 - **Turning:** `config/real_robot.yaml` sets `wheel_separation_multiplier: 1.016` for real robot only (effective
   wheelbase 0.518 m from turn tests in `docs/hardware.md`, measured geometry 0.51 m); it scales commands and odometry. When turning on the spot wheel servos deliver ~2 % less speed than commanded (straight driving is exact)
