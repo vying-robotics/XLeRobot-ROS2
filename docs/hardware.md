@@ -132,7 +132,11 @@ After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the he
 | Wheelbase for control and odometry (effective) | | **0.518** (driver, LeRobot scripts) |
 | Left wheel direction sign | -1 | -1 (verified mirrored left wheel motor) |
 
-Effective wheelbase comes from turning on the spot with a commanded 720 degrees, wheel odometry with 0.524 m, a 360° turn read 350.3° on odometry for about 355° real, so 0.524 × 350.3 / 355 ≈ 0.518 m. Turning wheels scrub sideways and the casters drag, so the robot turns as if its wheels were wider apart. The sim keeps the physical 0.505 m (no scrub)
+Effective wheelbase comes from turning on the spot with a commanded 720 degrees, wheel odometry with 0.524 m, a 360° turn read 350.3° on odometry for about 355° real, so 0.524 × 350.3 / 355 ≈ 0.518 m. Turning wheels scrub sideways and the casters drag, so the robot turns as if its wheels were wider apart. 
+
+The sim keeps the physical 0.51 m (no scrub)
+
+Re-measured with the front casters removed, on ros2_control, real angle from lidar scan matching (`xlerobot-tools/nav/turn720.py`): 720° left 0.5159 m, right 0.5178 m (mean 0.517 m), so 0.518 stays
 
 While turning, wheel servos also run about 2.7 % below commanded speed (straight driving at 0.10 m/s is exact); closed-loop control corrects that
 
