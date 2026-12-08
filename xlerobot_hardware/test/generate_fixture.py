@@ -2,10 +2,11 @@
     LeRobot 0.7 SerialMotorsBus._normalize / _unnormalize on the robot's calibration, xlerobot_driver conversions,
     twin_bridge.to_twin, xlerobot_2wheels wheel functions
 
-    Run where LeRobot 0.7.0 (Jetson's) and rclpy share a Python: xlerobot-bimanual:jazzy-dev image, plus pyzmq
-    (XLeRobot plugin package imports it). twin_bridge, xlerobot_driver, and plugin source on the path:
-    pip install --break-system-packages pyzmq
-    PYTHONPATH=src/xlerobot_hardware/scripts:<XLeRobot>/software/src/robots:src/xlerobot_driver:$PYTHONPATH \
+    Run where LeRobot 0.7.0 (Jetson's) and rclpy share a Python: xlerobot-ros2:jazzy-dev image,
+        plus pyzmq (XLeRobot plugin package imports it).
+    twin_bridge, xlerobot_driver, and plugin source on the path:
+        pip install --break-system-packages pyzmq
+    PYTHONPATH=xlerobot_hardware/scripts:<XLeRobot>/software/src/robots:xlerobot_driver:$PYTHONPATH \
         python3 generate_fixture.py <calibration.json> <twin_bridge.yaml> <out.json>
 """
 import json

@@ -3,7 +3,7 @@
 Grippers: both jaws +15 deg (opening) and back.
 Wheels: forward 0.1 m/s, stop (cmd_vel_timeout 0.25 s), backward, turn left 0.3 rad/s, turn right, stop.
 Compares wheel speeds and odometry with expected values (radius 0.062, separation SEP, default 0.518).
-    cd <repo root> && src/xlerobot_hardware/test/robot/with_plugin.sh src/xlerobot_hardware/test/robot/wheels_lifted.py
+    cd <workspace root> && T=src/xlerobot-ros2/xlerobot_hardware/test/robot && $T/with_plugin.sh $T/wheels_lifted.py
 """
 import math
 import os

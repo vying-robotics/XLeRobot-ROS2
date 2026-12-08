@@ -47,11 +47,11 @@ The plugin never writes the servos' stored settings (gains, modes, calibration, 
 From the repo root, in the Jazzy dev image:
 
 ```bash
-docker run --rm -v "$PWD":/wt:ro xlerobot-bimanual:jazzy-dev bash -lc '
-  source /opt/ros/jazzy/setup.bash; mkdir -p /tmp/ws/src && cp -r /wt/src/xlerobot_description /wt/src/xlerobot_sim /wt/src/xlerobot_hardware /tmp/ws/src/
-  cd /tmp/ws && colcon build --packages-select xlerobot_description xlerobot_sim xlerobot_hardware --cmake-args -DBUILD_TESTING=ON
+docker run --rm -v "$PWD":/wt:ro xlerobot-ros2:jazzy-dev bash -lc '
+  source /opt/ros/jazzy/setup.bash; mkdir -p /tmp/ws/src && cp -r /wt /tmp/ws/src/xlerobot-ros2
+  cd /tmp/ws && colcon build --cmake-args -DBUILD_TESTING=ON
   colcon test --packages-select xlerobot_hardware && colcon test-result --verbose
-  source install/setup.bash && src/xlerobot_hardware/test/cm_smoke.sh build/xlerobot_hardware'
+  source install/setup.bash && src/xlerobot-ros2/xlerobot_hardware/test/cm_smoke.sh build/xlerobot_hardware'
 ```
 
 Covers: the servo protocol, conversions bit-exact against the Python stack on the robot's calibration (6,890 arm and
@@ -62,7 +62,7 @@ Covers: the servo protocol, conversions bit-exact against the Python stack on th
 
 **Before you start**
 
-- Build the workspace on the robot; run everything from the repo root
+- Build the workspace on the robot; run everything from the workspace root (the folder with `install/`)
 - Stop `xlerobot_driver` and anything else using the servo buses (the scripts refuse to start otherwise)
 - Power up as in `docs/hardware.md`; keep the power bank switch within reach (switching it off stops everything)
 - The calibration is found like LeRobot does (`HF_LEROBOT_HOME`, else `HF_HOME/lerobot`); export `HF_HOME` if yours isn't
@@ -71,7 +71,7 @@ Covers: the servo protocol, conversions bit-exact against the Python stack on th
 Each robot script runs through `test/robot/with_plugin.sh`: it launches the plugin (holding the present pose), runs the
 test, then turns torque off and stops, printing the control-loop overruns.
 
-| Step | Setup | Command (`T=src/xlerobot_hardware/test/robot`) | Pass |
+| Step | Setup | Command (`T=src/xlerobot-ros2/xlerobot_hardware/test/robot`) | Pass |
 | --- | --- | --- | --- |
 | 1. Read comparison (no motion) | Arms at rest; repeat after moving pans, wrist rolls, grippers by hand and propping a forearm | `$T/read_compare.sh` | Every joint < 0.1° from the LeRobot reference |
 | 2. Arm moves | Arms at rest, clear of everything | `$T/with_plugin.sh $T/arm_moves.py` | Each joint follows a 3° step (residual ≤ 2°), 25° wrist-roll step reached, 5 s hold within 1° |

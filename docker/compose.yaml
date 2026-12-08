@@ -7,7 +7,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: xlerobot-bimanual:jazzy-dev
+    image: xlerobot-ros2:jazzy-dev
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # build output stays owned by you, not root
     network_mode: host                            # share network with the Jetson for ROS 2 discovery
     group_add:

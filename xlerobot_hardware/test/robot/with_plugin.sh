@@ -2,7 +2,7 @@
 # Run one robot test against real servos: launch real_hardware.launch.py (activation holds present pose, nothing moves),
 # run test script, then set the hardware inactive (torque off, arms limp) and stop.
 # Prints the control-loop overruns.
-#   cd <repo root> && src/xlerobot_hardware/test/robot/with_plugin.sh src/xlerobot_hardware/test/robot/arm_moves.py [launch args]
+#   cd <workspace root> && T=src/xlerobot-ros2/xlerobot_hardware/test/robot && $T/with_plugin.sh $T/arm_moves.py [launch args]
 # Needs: workspace built (install/), xlerobot_driver, and anything else on servo buses stopped, tmux.
 SCRIPT=${1:?test script}; shift
 source /opt/ros/jazzy/setup.bash

@@ -13,20 +13,20 @@ From XLeRobot's `software/src/robots/xlerobot_2wheels` robot class. Use these ID
 | Bus 2 | `port2` (default `/dev/ttyACM1`) | Right arm: shoulder pan → gripper | 1–6 |
 | | | Left wheel, right wheel | 9, 10 |
 
-- **Left and right** are as seen facing the robot's front (the wheel side): bus 1's arm should be the robot's left arm, and wheel 9 the left wheel. If the wiring differs, swap the leader arms' udev names (`/dev/leader_left` ↔ `/dev/leader_right`) so each leader drives the arm on its own side.
+- **Left and right** are as seen facing the robot's front (wheel side): bus 1's arm should be robot's left arm, and wheel 9 left wheel. If wiring differs, swap the leader arms' udev names (`/dev/leader_left` ↔ `/dev/leader_right`) so each leader drives the arm on its own side.
 - Servos: Feetech STS3215, scanned at 1 Mbps.
-- The wheel motors run in velocity mode. LeRobot's 2-wheel class switches them itself.
-- The head servos (ID 7 pan, ID 8 tilt) are connected on bus 1 but **not controlled by LeRobot**: head camera stays fixed about 55° down
+- Wheel motors run in velocity mode. LeRobot's 2-wheel class switches them itself.
+- Head servos (ID 7 pan, ID 8 tilt) are connected on bus 1 but **not controlled by LeRobot**: head camera stays fixed about 55° down
     - `servo/calibrate_head.py` calibrates them (stored with robot's calibration)
     - `servo/set_head.py --tilt 55` points head and leaves the servos holding until servo power is cut.
-- LeRobot runs with `--robot.use_head=false`, which keeps the head out of the observations and actions. That option is a local, uncommitted change in the XLeRobot clone (`software/src/robots/xlerobot_2wheels/`). The LeRobot plugin (`software/plugins/lerobot_robot_xlerobot_2wheels`) links to that folder, so installing the plugin from GitHub gives upstream's code without the option: install it from the local clone instead (on the Jetson, from a copy of it). The ROS 2 driver's bundled robot class has the same option (`use_head: false` in `driver.yaml`).
-- `/dev/ttyACM*` names can swap between boots or replugs. Use the stable names from [udev rules](#udev-rules-stable-device-names) instead
+- LeRobot runs with `--robot.use_head=false`, which keeps the head out of observations and actions. That option comes from the XLeRobot fork ([gitlab.com/vying/XLeRobot](https://gitlab.com/vying/XLeRobot), branch `bimanual-fixes`, commit `ff24b72`, in `software/src/robots/xlerobot_2wheels/`); upstream XLeRobot doesn't have it. The LeRobot plugin (`software/plugins/lerobot_robot_xlerobot_2wheels`) links to that folder, so install the plugin from a clone of the fork on that branch (editable, as on the Jetson), not from upstream's GitHub. The ROS 2 driver's bundled robot class has the same option (`use_head: false` in `driver.yaml`).
+- `/dev/ttyACM*` names can swap between boots or replugs. Use stable names from [udev rules](#udev-rules-stable-device-names) instead
 
 ## Wiring and power
 
 Everything runs from one USB-C power bank: UGREEN Nexode 48000 mAh / 300 W (LiFePO4)
 
-Power bank placed on bottom shelf, Jetson on on middle shelf: one USB-C power cable runs between them, and the Jetson's USB runs to the servo boards and camera hub stay short
+Power bank placed on bottom shelf, Jetson on middle shelf: one USB-C power cable runs between them. Two USB cable runs from Jetson to two hubs serving the servo boards and cameras 
 
 ```
                          ┌─ IN/OUT3  USB-C 140 W ─ Jetson AGX Orin (USB-C power input, PD 20 V)
@@ -50,18 +50,18 @@ Power bank placed on bottom shelf, Jetson on on middle shelf: one USB-C power ca
 **Servo power: 12 V straight from the bank.** USB-C-to-DC cables ask the bank for 12 V (USB-C PD), which the STS3215 servos need. Never feed a servo board 15 or 20 V. At 12 V a bank port gives at most 3 A (36 W) per board. In testing (holding both arms straight out, gripper stalls, wheels spinning; `servo/power_check.py` on battery) both boards stayed at 12.0 V with no dropouts.
 
 **Order**
-- Power up, **with the bank switched off**:
-    1. Plug in servo boards', camera hub's and lidar's USB data cables into the Jetson
-    2. Plug in power cables into the bank: 
+- Power up, **with battery switched off**:
+    1. Plug in servo boards', camera hub's and lidar's USB data cables into Jetson
+    2. Plug in power cables into battery: 
         - OUT1: camera hub
         - OUT2: lidar
         - IN/OUT3: Jetson
         - OUT4: Left servo board
         - OUT5: Right servo board
-    3. **Then switch the bank on**: every port negotiates output once, together
+    3. **Then switch battery on**: every port negotiates output once, together
     4. Check servo supply: `python3 <xlerobot-tools>/servo/check_voltage.py` (both follower boards ~12 V); `teleop_leader.sh` and `record_real.sh` run it too
     5. Set the head again (`servo/set_head.py --tilt 55`): loses its hold whenever servos lose power
-- **Never plug or unplug anything on the bank while it runs the robot.** The power bank renegotiates every port when a device is connected
+- **Never plug or unplug anything on the bank while it runs the robot.** The battery renegotiates every port when a device is connected
 - Power down:
     1. Support the arms (they go limp)
     2. Shut the Jetson down (`sudo poweroff`, wait for its LED to go off)
@@ -83,7 +83,7 @@ Linux names USB devices `/dev/ttyACM0`, `/dev/video0`, … in plug-in order, so 
 | Head camera | `/dev/cam_head` | Camera hub port 2 |
 | Right wrist camera (`_R` arm) | `/dev/cam_right_wrist` | Camera hub port 3 |
 
-The rules also let the `dialout` and `video` groups open the devices, stop ModemManager from probing the boards, and set the cameras to 60 Hz flicker filtering and a fixed 30 fps. **The board serials are specific to this robot**
+The rules also let `dialout` and `video` groups open the devices, stop ModemManager from probing the boards, and set cameras to 60 Hz flicker filtering and a fixed 30 fps. **Board serials are specific to this robot**
 
 ### Install
 
@@ -93,10 +93,10 @@ On every computer the robot plugs into (here with this robot's copy, from butler
 sudo cp butler_bringup/udev/99-xlerobot.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ls -l /dev/xlerobot_* /dev/leader_* /dev/cam_*
-id -nG | grep -wE 'dialout|video'   # both needed: sudo usermod -aG dialout,video $USER, then log out and back in
+id -nG | grep -wE 'dialout|video'   # both needed: sudo usermod -aG dialout,video $USER, then log out/in
 ```
 
-Replug the boards in a different order: the names must still point to the same boards. `lerobot-find-cameras opencv` (lerobot env) saves a test image per camera to check each view.
+Replug the boards in a different order: names must still point to the same boards. `lerobot-find-cameras opencv` (lerobot env) saves a test image per camera to check each view.
 
 ### A new or different board
 
@@ -123,7 +123,7 @@ mkdir -p ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels
 cp butler_bringup/calibration/xlerobot.json ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels/
 ```
 
-After recalibrating (`lerobot-calibrate` or `servo/calibrate_head.py` for the head), copy the new file into `butler_bringup/calibration/`, and commit it. Then, remeasure the twin offsets (`servo/read_joints.py` → `src/xlerobot_hardware/config/twin_bridge.yaml`): they're only valid for the calibration they were measured with
+After recalibrating (`lerobot-calibrate` or `servo/calibrate_head.py` for the head), copy the new file into `butler_bringup/calibration/`, and commit it. Then, remeasure the twin offsets (`servo/read_joints.py` → `xlerobot_hardware/config/twin_bridge.yaml`): they're only valid for the calibration they were measured with
 
 ## Base geometry (measured)
 
@@ -146,16 +146,16 @@ While turning, wheel servos also run about 2.7 % below commanded speed (straight
 
 ### USB RGB cameras (3): head and both wrists
 
-These three cameras are the policy cameras for teleoperation, recording and training.
+These three cameras are the policy cameras for teleoperation, recording, and training.
 
 | | |
 | --- | --- |
-| Model | WowRobo 2 MP USB camera module for SO-ARM100/101 (the same module for the head and both wrists) |
+| Model | WowRobo 2 MP USB camera module for SO-ARM100/101 (same module for the head and both wrists) |
 | Specs | 2 MP, 30 fps, UVC (no driver needed), 3 m cable ([OpenELAB listing](https://openelab.com/products/wowrobo-robotics-2mp-usb-camera)) |
-| Field of view | Not published. Measured at 640 × 480: about **85° horizontal × 69° vertical** (focal length ~349 px), with no visible distortion across the middle of the image. The sim uses 69° vertical |
+| Field of view | Not published. Measured at 640 × 480: about **85° horizontal × 69° vertical** (focal length ~349 px), with no visible distortion across middle of the image. The sim uses 69° vertical |
 | Recording mode | 640 × 480, MJPG, 30 fps. MJPG keeps three cameras within USB 2.0 bandwidth |
-| Names | LeRobot keys `head`, `left_wrist`, `right_wrist`; udev names `/dev/cam_head`, `/dev/cam_left_wrist`, `/dev/cam_right_wrist`; the same names in the sim |
-| Head camera angle | Fixed about **55° down**, facing forward. With head disabled in LeRobot (`use_head=false`), set it with `servo/set_head.py --tilt 55`: the servos hold until the power is cut. In sim, head camera set at 55 degrees centers grippers and box at the docked table |
+| Names | LeRobot keys `head`, `left_wrist`, `right_wrist`; udev names `/dev/cam_head`, `/dev/cam_left_wrist`, `/dev/cam_right_wrist`; same names in the sim |
+| Head camera angle | Fixed about **55° down**, facing forward. With head disabled in LeRobot (`use_head=false`), set it with `servo/set_head.py --tilt 55`: servos hold until the power is cut. In sim, head camera set at 55 degrees centers grippers and box at the docked table |
 
 **How it was measured:** a ruler square to camera at a measured distance `D` (28 cm), across the middle of a 640 × 480 frame. Focal length `f` = pixels per cm along the ruler × `D` (12.46 px/cm × 28 cm = 349 px); horizontal FOV = 2·atan(320 / f), vertical FOV = 2·atan(240 / f). Use the 640 × 480 recording mode: other modes can crop the sensor
 
@@ -169,7 +169,7 @@ Robot dimensions from the URDF (`base_link` = wheel axle midpoint; +x forward):
 | --- | --- |
 | Cart body | Measured: centerline 0.12 m behind the axle; top tray front at x = +0.027 m (touches a table first when docking); top-shelf lip 0.765 m, level front to back. About 0.47 m wide |
 | Shelves | Trays about 9 cm deep. Floors at about 0.14, 0.41 and 0.69 m; rim tops at about 0.23, 0.50 and 0.78 m |
-| Power bank | Power bank (1.86 kg) in the bottom shelf |
+| Battery | Power bank (1.86 kg) in the bottom shelf |
 | Jetson | Jetson AGX Orin on the middle shelf |
 | Front | The wheel side (+x). Caster swivel axes at the rear: x = −0.275 m, 0.397 m apart (measured) |
 | Arm bases | On round coasters at the top shelf's front edge, facing forward over the wheels. Measured: pan axes (over the coaster pins) at x = −0.049, y = ±0.1385; base bottoms at 0.762 m |

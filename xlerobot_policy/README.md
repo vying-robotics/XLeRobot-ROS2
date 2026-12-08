@@ -2,7 +2,7 @@
 
 Skill runner: learned skills (LeRobot policies) as a ROS 2 action, start to rest, every run logged. 
 
-Design: `docs/skill_runner.md` (ROS driver owns servo buses, the policy's joint I/O goes through it)
+Design: `docs/skill_runner.md` (ROS driver owns servo buses, policy's joint I/O goes through it)
 
 | File | Role |
 | --- | --- |
@@ -20,4 +20,4 @@ ros2 action send_goal /skills/run_skill xlerobot_interfaces/action/RunSkill "{sk
 ros2 run xlerobot_policy skill_trials place_bucket --trials 10   # or: trials with live labels, in its own terminal
 ```
 
-Tests (rclpy and LeRobot in one Python, as on Jetson; on workstation in the `xlerobot-bimanual:jazzy-dev` image): `test/test_xlerobot_ros.py` (robot class against mock driver), `test/test_skill_runner.py` (run cycle with a fake policy session, reset acceptance, live labelling with scripted keys)
+Tests (rclpy and LeRobot in one Python, as on Jetson; on workstation in `xlerobot-ros2:jazzy-dev` image): `test/test_xlerobot_ros.py` (robot class against mock driver), `test/test_skill_runner.py` (run cycle with a fake policy session, reset acceptance, live labelling with scripted keys)

@@ -3,7 +3,7 @@
 Each joint in turn +3 deg (-3 deg if a stop blocks it) and back while the others hold;
 one 25 deg wrist-roll step (plugin bounds each write to 15 deg around the last read);
 a 5 s hold; back to start pose. Prints tracking per joint.
-    cd <repo root> && src/xlerobot_hardware/test/robot/with_plugin.sh src/xlerobot_hardware/test/robot/arm_moves.py
+    cd <workspace root> && T=src/xlerobot-ros2/xlerobot_hardware/test/robot && $T/with_plugin.sh $T/arm_moves.py
 """
 import math
 import time
