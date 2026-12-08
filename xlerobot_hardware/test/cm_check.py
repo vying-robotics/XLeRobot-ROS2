@@ -1,13 +1,13 @@
-"""Checks for cm_smoke.sh: controllers active, /joint_states from the fake servos, arm command reaches the buses
+"""Checks for cm_smoke.sh: controllers active, /joint_states from the fake servos, arm command reaches the buses.
 
     python3 cm_check.py   (with real_hardware.launch.py running on fake buses)
 """
 import sys
 import time
 
-import rclpy
 from controller_manager_msgs.srv import ListControllers
 from geometry_msgs.msg import TwistStamped
+import rclpy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
 
@@ -71,7 +71,8 @@ def main():
     wheels = {}
     node.create_subscription(JointState, "joint_states", lambda m: wheels.update(zip(m.name, m.velocity)), 10)
     end = time.monotonic() + 5
-    while time.monotonic() < end and not (wheels.get("left_wheel_joint", 0) > 1.0 and wheels.get("right_wheel_joint", 0) > 1.0):
+    while time.monotonic() < end and not (wheels.get("left_wheel_joint", 0) > 1.0
+                                          and wheels.get("right_wheel_joint", 0) > 1.0):
         msg = TwistStamped()
         msg.header.stamp = node.get_clock().now().to_msg()
         msg.twist.linear.x = 0.1

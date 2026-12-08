@@ -1,16 +1,17 @@
 """ros2_control robot test step 3 (base on blocks, wheels free): gripper 15 deg step, then diff_drive_controller phases.
 
-Grippers: both jaws +15 deg (opening) and back. Wheels: forward 0.1 m/s, stop (cmd_vel_timeout 0.25 s), backward, turn left
-0.3 rad/s, turn right, stop. Compares wheel speeds and odometry with expected values (radius 0.062, separation SEP, default 0.518).
+Grippers: both jaws +15 deg (opening) and back.
+Wheels: forward 0.1 m/s, stop (cmd_vel_timeout 0.25 s), backward, turn left 0.3 rad/s, turn right, stop.
+Compares wheel speeds and odometry with expected values (radius 0.062, separation SEP, default 0.518).
     cd <repo root> && src/xlerobot_hardware/test/robot/with_plugin.sh src/xlerobot_hardware/test/robot/wheels_lifted.py
 """
 import math
 import os
 import time
 
-import rclpy
 from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
+import rclpy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
 
@@ -59,17 +60,21 @@ target = list(q0)
 for j in ("Jaw_L", "Jaw_R"):
     target[JOINTS.index(j)] += math.radians(15.0)
 spin(2.0, arm=target)
-print("grippers +15 deg: " + ", ".join(f"{j} {math.degrees(pos[j] - q0[JOINTS.index(j)]):+.1f}" for j in ("Jaw_L", "Jaw_R")))
+print("grippers +15 deg: " + ", ".join(f"{j} {math.degrees(pos[j] - q0[JOINTS.index(j)]):+.1f}"
+                                       for j in ("Jaw_L", "Jaw_R")))
 spin(2.0, arm=q0)
-print("grippers back:    " + ", ".join(f"{j} {math.degrees(pos[j] - q0[JOINTS.index(j)]):+.1f}" for j in ("Jaw_L", "Jaw_R")))
+print("grippers back:    " + ", ".join(f"{j} {math.degrees(pos[j] - q0[JOINTS.index(j)]):+.1f}"
+                                       for j in ("Jaw_L", "Jaw_R")))
 
 
 def wheels():
-    return vel.get("left_wheel_joint", float("nan")), vel.get("right_wheel_joint", float("nan")), odom.get("v", 0.0), odom.get("w", 0.0)
+    return (vel.get("left_wheel_joint", float("nan")), vel.get("right_wheel_joint", float("nan")),
+            odom.get("v", 0.0), odom.get("w", 0.0))
 
 
 print(f"{'phase':16s} {'left rad/s':>10s} {'exp':>6s} {'right rad/s':>11s} {'exp':>6s} {'odom v':>7s} {'odom w':>7s}")
-for name, v, w in (("forward 0.1", 0.1, 0.0), ("backward 0.1", -0.1, 0.0), ("turn left 0.3", 0.0, 0.3), ("turn right 0.3", 0.0, -0.3)):
+for name, v, w in (("forward 0.1", 0.1, 0.0), ("backward 0.1", -0.1, 0.0),
+                   ("turn left 0.3", 0.0, 0.3), ("turn right 0.3", 0.0, -0.3)):
     s = spin(2.0, arm=q0, twist=(v, w), sample=wheels)[-25:]   # last 0.5 s
     mean = [sum(x[k] for x in s) / len(s) for k in range(4)]
     el, er = (v - w * SEP / 2) / R, (v + w * SEP / 2) / R
@@ -79,9 +84,11 @@ for name, v, w in (("forward 0.1", 0.1, 0.0), ("backward 0.1", -0.1, 0.0), ("tur
     while time.time() - t0 < 1.5:   # no commands: diff_drive_controller brakes after cmd_vel_timeout
         arms.publish(Float64MultiArray(data=q0))
         rclpy.spin_once(node, timeout_sec=0.02)
-        if stopped is None and abs(vel.get("left_wheel_joint", 1)) < 0.05 and abs(vel.get("right_wheel_joint", 1)) < 0.05:
+        if (stopped is None and abs(vel.get("left_wheel_joint", 1)) < 0.05
+                and abs(vel.get("right_wheel_joint", 1)) < 0.05):
             stopped = time.time() - t0
-    print(f"{'':16s} stopped {stopped:.2f} s after the last command" if stopped is not None else f"{'':16s} NOT stopped within 1.5 s")
+    print(f"{'':16s} stopped {stopped:.2f} s after the last command" if stopped is not None
+          else f"{'':16s} NOT stopped within 1.5 s")
 print(f"odometry x after the run: {odom.get('x', 0.0):+.3f} m (wheels lifted, so it integrates the commands)")
 node.destroy_node()
 rclpy.shutdown()

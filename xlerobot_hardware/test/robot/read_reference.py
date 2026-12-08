@@ -1,15 +1,14 @@
-"""Step 1 reference: joint angles from LeRobot's own bus code (no torque change)
-through Python chain the plugin is tested against (LeRobot _normalize -> xlerobot_driver -> twin_bridge),
+"""Step 1 reference: joint angles from LeRobot's own bus code (no torque change).
+Read through Python chain the plugin is tested against (LeRobot _normalize -> xlerobot_driver -> twin_bridge),
 written to /tmp/ros2_control_reference.json.
 
-    cd <repo root> && PYTHONPATH=src/xlerobot_hardware/scripts python3 src/xlerobot_hardware/test/robot/read_reference.py
+    cd <repo> && PYTHONPATH=src/xlerobot_hardware/scripts python3 src/xlerobot_hardware/test/robot/read_reference.py
 Calibration from HF_LEROBOT_HOME / HF_HOME like LeRobot. Nothing else may hold servo buses.
 """
 import json
 import os
 import types
 
-import yaml
 from lerobot.motors.motors_bus import (
     Motor,
     MotorCalibration,
@@ -18,6 +17,7 @@ from lerobot.motors.motors_bus import (
 )
 from twin_bridge import TwinBridge
 from xlerobot_driver.conversions import hardware_to_ros_position
+import yaml
 
 URDF = ["Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw"]
 ARM = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]

@@ -1,4 +1,4 @@
-"""xlerobot_ros robot against the real driver node on mock hardware (needs rclpy and LeRobot in one Python)"""
+"""xlerobot_ros robot against the real driver node on mock hardware (needs rclpy and LeRobot in one Python)."""
 import threading
 import time
 import unittest
@@ -9,13 +9,13 @@ import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import CompressedImage
-
 from xlerobot_driver.driver_node import XLeRobotDriver
 from xlerobot_policy.xlerobot_ros import XLeRobotROS, XLeRobotROSConfig
 
 # xlerobot_2wheels features with use_head=false (its _state_ft), same order
 EXPECTED = [f"{side}_arm_{j}.pos" for side in ("left", "right")
-            for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")] + ["x.vel", "theta.vel"]
+            for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")]
+EXPECTED += ["x.vel", "theta.vel"]
 
 
 class FakeCamera:
@@ -89,7 +89,9 @@ class XLeRobotROSTests(unittest.TestCase):
         self.assertAlmostEqual(self.robot.get_observation()["left_arm_shoulder_pan.pos"], start + 15.0, places=6)
 
     def test_camera_frames_republished_for_foxglove(self):
-        """Camera frames go out as JPEG on cams/<name>/image/compressed at ~5 Hz, colours intact, with or without a policy loop."""
+        """Camera frames go out as JPEG on cams/<name>/image/compressed at ~5 Hz.
+
+        Colours intact, with or without a policy loop."""
         robot = XLeRobotROS(XLeRobotROSConfig(image_publish_hz=5.0))
         robot.cameras = {"head": FakeCamera()}
         robot.connect()

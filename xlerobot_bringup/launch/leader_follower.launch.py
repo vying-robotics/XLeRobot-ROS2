@@ -1,7 +1,7 @@
 """Start XLeRobot driver and name-based leader/follower teleop.
 
     ros2 launch xlerobot_bringup leader_follower.launch.py                          # xlerobot_driver
-    ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=ros2_control   # ros2_control plugin (docs/ros2_control.md)
+    ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=ros2_control   # ros2_control plugin
 
 hardware:=ros2_control: xlerobot_hardware's real_hardware.launch.py (driver_topics:=true) replaces driver:
 its twin_bridge turns joint_commands into /arms_controller/commands with the same LeRobot <-> URDF maths
@@ -44,17 +44,21 @@ def generate_launch_description() -> LaunchDescription:
     hardware = LaunchConfiguration("hardware")
     ros2_control = PythonExpression(["'", hardware, "' == 'ros2_control'"])
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
-    lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
+    hf_home = os.environ.get("HF_HOME", "~/.cache/huggingface")
+    lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(hf_home, "lerobot")
 
     return LaunchDescription(
         [
             DeclareLaunchArgument("mock_hardware", default_value="false"),
             DeclareLaunchArgument("use_driver", default_value="true",
-                                  description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, takes joint_commands)"),
+                                  description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, "
+                                              "takes joint_commands)"),
             DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
-                                  description="Follower servo buses: xlerobot_driver, or the ros2_control plugin (xlerobot_hardware)"),
+                                  description="Follower servo buses: xlerobot_driver, or the ros2_control plugin "
+                                              "(xlerobot_hardware)"),
             DeclareLaunchArgument("calibration_file",
-                                  default_value=os.path.join(lerobot_home, "calibration/robots/xlerobot_2wheels/xlerobot.json"),
+                                  default_value=os.path.join(lerobot_home,
+                                                             "calibration/robots/xlerobot_2wheels/xlerobot.json"),
                                   description="ros2_control: LeRobot calibration"),
             DeclareLaunchArgument("robot_variant", default_value="xlerobot_2wheels"),
             DeclareLaunchArgument("robot_id", default_value="xlerobot"),

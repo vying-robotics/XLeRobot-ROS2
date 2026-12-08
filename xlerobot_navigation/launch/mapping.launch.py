@@ -1,4 +1,4 @@
-"""Build a map with slam_toolbox: robot (driver, wheel odometry, TFs), lidar and online async SLAM
+"""Build a map with slam_toolbox: robot (driver, wheel odometry, TFs), lidar and online async SLAM.
 
     ros2 launch xlerobot_navigation mapping.launch.py                 # drive from Foxglove or keyboard
     ros2 launch xlerobot_navigation mapping.launch.py filter:=false   # SLAM on raw /scan (default: /scan_filtered)

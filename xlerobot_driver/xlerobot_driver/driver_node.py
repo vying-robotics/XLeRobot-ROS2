@@ -1,20 +1,23 @@
-"""ROS 2 node bridging standard messages to existing XLeRobot driver"""
+"""ROS 2 node bridging standard messages to existing XLeRobot driver."""
 
 from importlib import import_module
 from math import radians
 from typing import Any
 
-import rclpy
 from geometry_msgs.msg import Twist, TwistStamped
+import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import JointState
 from std_srvs.srv import SetBool
 from trajectory_msgs.msg import JointTrajectory
 
-from .conversions import joint_message_to_action, observation_to_joint_positions, twist_to_action
+from .conversions import (
+    joint_message_to_action,
+    observation_to_joint_positions,
+    twist_to_action,
+)
 from .mock_robot import MockRobot
-
 
 ROBOT_TYPES = {
     "xlerobot": (
@@ -192,7 +195,7 @@ class XLeRobotDriver(Node):
         self._write_joints_if_on_arrival()
 
     def _write_joints_if_on_arrival(self) -> None:
-        """Send new arm command now (write_joints_on_arrival). Callbacks run one at a time, so bus is never shared"""
+        """Send new arm command now (write_joints_on_arrival). Callbacks run one at a time, so bus is never shared."""
         if not self.get_parameter("write_joints_on_arrival").value or not self._enabled:
             return
         self._send(self._bounded_joint_action(self._joint_action))

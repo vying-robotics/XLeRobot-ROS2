@@ -1,4 +1,4 @@
-"""Expected unit conversions from Python stack itself, for test_conversions.cpp (test/fixtures/conversions.json)
+"""Expected unit conversions from Python stack itself, for test_conversions.cpp (test/fixtures/conversions.json).
     LeRobot 0.7 SerialMotorsBus._normalize / _unnormalize on the robot's calibration, xlerobot_driver conversions,
     twin_bridge.to_twin, xlerobot_2wheels wheel functions
 
@@ -13,12 +13,19 @@ import math
 import sys
 import types
 
-import yaml
-from lerobot.motors.motors_bus import Motor, MotorCalibration, MotorNormMode, SerialMotorsBus
-
-from twin_bridge import TwinBridge                      # xlerobot_hardware/scripts
+from lerobot.motors.motors_bus import (
+    Motor,
+    MotorCalibration,
+    MotorNormMode,
+    SerialMotorsBus,
+)
+from twin_bridge import TwinBridge  # xlerobot_hardware/scripts
 from xlerobot_2wheels.xlerobot_2wheels import XLerobot2Wheels
-from xlerobot_driver.conversions import hardware_to_ros_position, ros_to_hardware_position
+from xlerobot_driver.conversions import (
+    hardware_to_ros_position,
+    ros_to_hardware_position,
+)
+import yaml
 
 ARM = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
 URDF = ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")
@@ -43,7 +50,8 @@ def main():
     for k, (side, chain) in enumerate((("left", "L"), ("right", "R"))):
         names = [f"{side}_arm_{m}" for m in ARM]
         motors = {n: Motor(calibration[n]["id"], "sts3215",
-                           MotorNormMode.RANGE_0_100 if n.endswith("gripper") else MotorNormMode.DEGREES) for n in names}
+                           MotorNormMode.RANGE_0_100 if n.endswith("gripper") else MotorNormMode.DEGREES)
+                  for n in names}
         cal = {n: MotorCalibration(**calibration[n]) for n in names}
         bus = SerialMotorsBus("/dev/null", motors, cal)
         for i, n in enumerate(names):
@@ -75,7 +83,8 @@ def main():
     cases["wheels"]["raw_to_degps"] = [[v, XLerobot2Wheels._raw_to_degps(v)] for v in range(-3000, 3001, 7)]
     with open(sys.argv[3], "w") as f:
         json.dump(cases, f, indent=1)
-    print(f"{sum(len(m['raws']) + len(m['values']) for m in cases['motors'].values())} arm cases, {len(pairs)} wheel pairs")
+    arm_cases = sum(len(m["raws"]) + len(m["values"]) for m in cases["motors"].values())
+    print(f"{arm_cases} arm cases, {len(pairs)} wheel pairs")
 
 
 if __name__ == "__main__":

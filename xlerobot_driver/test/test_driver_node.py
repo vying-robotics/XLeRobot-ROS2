@@ -1,11 +1,10 @@
-"""Driver node on mock hardware: arm commands written on arrival vs on command timer"""
+"""Driver node on mock hardware: arm commands written on arrival vs on command timer."""
 from math import isclose, radians
 import unittest
 
 import rclpy
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import JointState
-
 from xlerobot_driver.driver_node import XLeRobotDriver
 
 

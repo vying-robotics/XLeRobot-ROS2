@@ -1,11 +1,11 @@
-"""Skill runner run cycle against the mock driver, with a fake policy session (no LeRobot policy, no hardware)"""
+"""Skill runner run cycle against the mock driver, with a fake policy session (no LeRobot policy, no hardware)."""
 import csv
+from math import radians
+from pathlib import Path
 import tempfile
 import threading
 import time
 import unittest
-from math import radians
-from pathlib import Path
 
 import rclpy
 from rclpy.action import ActionClient
@@ -13,7 +13,6 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
-
 from xlerobot_driver.driver_node import XLeRobotDriver
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_policy.skill_runner import SkillRunner
@@ -21,7 +20,8 @@ from xlerobot_policy.skill_runner import SkillRunner
 SKILLS = """
 skill_runner:
   session: {args: []}
-  defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, rest_deg: 3.0, stall_s: 1.5, answer_timeout_s: 2.0, reset_timeout_s: 2.0}
+  defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, rest_deg: 3.0, stall_s: 1.5, answer_timeout_s: 2.0,
+      reset_timeout_s: 2.0}
   skills:
     place_bucket: {task: Lift bucket, timeout_s: 5.0, done_check: 'Is the bucket in the tray?'}
     no_check: {task: Put the spoon in the cup, timeout_s: 5.0}
@@ -31,7 +31,7 @@ skill_runner:
 
 
 class FakeSession:
-    """Moves left elbow while 'running' (via joint_commands) and returns it to start, answers done checks from a script
+    """Moves left elbow while 'running' (via joint_commands) and returns it to start, answers done checks from a script.
 
     "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
     """
@@ -144,7 +144,7 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertEqual(self.run_skill("no_check").outcome, "succeeded")
 
     def test_stalled_away_from_rest(self):
-        """Holding still away from start pose ends the run as stalled, not succeeded"""
+        """Holding still away from start pose ends the run as stalled, not succeeded."""
         r = self.run_skill("stuck")
         self.assertEqual(r.outcome, "stalled")
         self.assertLess(r.duration_s, 6.0)
@@ -174,7 +174,9 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertEqual(self.runner.last_outcome, "canceled")
 
     def test_session_reset_accepted(self):
-        """RolloutController.reset() returns False when task text was unchanged. LeRobotSession must not report that as failure."""
+        """RolloutController.reset() returns False when task text was unchanged.
+
+        LeRobotSession must not report that as failure."""
         from types import SimpleNamespace
 
         from xlerobot_policy.session import LeRobotSession
@@ -186,7 +188,7 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertFalse(session.reset())
 
     def test_trials_label_live(self):
-        """skill_trials: success, discard (redone), failure with a note, a stop with x. Verdicts land in runs.csv"""
+        """skill_trials: success, discard (redone), failure with a note, a stop with x. Verdicts land in runs.csv."""
         from xlerobot_policy.skill_trials import Trials
 
         keys = iter(["\n", "s", "\n", "d", "\n", "f"])
@@ -203,7 +205,7 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertTrue(rows[2]["detail"].startswith("no grasp | runner: succeeded"))
 
     def test_trials_skip_keeps_auto(self):
-        """Enter at the verdict prompt: run counts, no label call, runner's auto label stays"""
+        """Enter at the verdict prompt: run counts, no label call, runner's auto label stays."""
         from xlerobot_policy.skill_trials import Trials
 
         keys = iter(["\n", "\n"])
@@ -220,7 +222,8 @@ class SkillRunnerTests(unittest.TestCase):
 
         keys = iter(["\n", "f"])
         during = iter([None, None, "x"])
-        trials = Trials(self.helper, "slow", 1, key=lambda timeout: next(during, None) if timeout == 0.0 else next(keys),
+        trials = Trials(self.helper, "slow", 1,
+                        key=lambda timeout: next(during, None) if timeout == 0.0 else next(keys),
                         line=lambda prompt: "", out=lambda text: None)
         self.assertEqual(trials.run()["failed"], 1)
 
@@ -243,7 +246,8 @@ class SkillRunnerTests(unittest.TestCase):
         with open(self.tmp / "runs.csv") as f:
             rows = list(csv.DictReader(f))
         self.assertGreaterEqual(len(rows), 5)
-        self.assertEqual(set(rows[0]), {"time", "skill", "task", "outcome", "outcome_source", "duration_s", "episode", "detail"})
+        self.assertEqual(set(rows[0]), {"time", "skill", "task", "outcome", "outcome_source", "duration_s", "episode",
+                                        "detail"})
         self.assertLessEqual({r["outcome_source"] for r in rows}, {"auto", "human"})   # human: labelled by trial tests
 
 

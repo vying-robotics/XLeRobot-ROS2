@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wheel odometry for XLeRobot's differential-drive base: integrates driver's measured base velocity
+"""Wheel odometry for XLeRobot's differential-drive base: integrates driver's measured base velocity.
 
 Subscribes to base_velocity (geometry_msgs/TwistStamped, from the wheel encoders, published by xlerobot_driver)
     and publishes odom (nav_msgs/Odometry, with covariances for a later robot_localization EKF that fuses the IMU)
@@ -9,9 +9,9 @@ Turn calibration: driver's effective wheelbase (0.518 m, docs/hardware.md) makes
 """
 import math
 
-import rclpy
 from geometry_msgs.msg import TransformStamped, TwistStamped
 from nav_msgs.msg import Odometry
+import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from tf2_ros import TransformBroadcaster

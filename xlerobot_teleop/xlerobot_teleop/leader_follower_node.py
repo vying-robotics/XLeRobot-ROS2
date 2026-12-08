@@ -7,7 +7,6 @@ from sensor_msgs.msg import JointState
 
 from .mapping import extract_positions, filtered_step, mapped_positions
 
-
 DEFAULT_JOINTS = [
     "left_arm_shoulder_pan",
     "left_arm_shoulder_lift",

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Navigation skills as services, for UI (Foxglove service-call panels) and later planner
+"""Navigation skills as services, for UI (Foxglove service-call panels) and later planner.
 
     /skills/dock, /skills/undock, /skills/stop, /skills/go_to_<place>   std_srvs/Trigger
     /skills/status                                                      std_msgs/String (latched: activity, last result)
 
 Each Trigger starts a Nav2 / docking action and returns right away (Foxglove's bridge can't call ROS 2 actions),
-    progress and results go to /skills/status. 
+    progress and results go to /skills/status.
     Stop cancels all goals of the three actions, also ones sent from elsewhere, and sends zero velocity.
     Places and dock come from the places file (xlerobot_ui ui.launch.py places_file; config/places.yaml is an example)
 
@@ -13,15 +13,15 @@ Safety: go_to is refused while robot is within keep_out_radius of the docked pos
     (Nav2 can't reverse, so a goal from next to the workbench turns robot in place there:
         undock first, it reverses straight out),
     and unless AMCL's position std is below max_pose_std (an unset pose must never pass the keep-out check))
-    
+
 Stop cancels every action that can move the base (navigate, path following, behaviors, docking) and sends zero velocity
 """
 import math
 
-import rclpy
 from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import DockRobot, NavigateToPose, UndockRobot
+import rclpy
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -99,7 +99,8 @@ class NavSkills(Node):
             return self.reply(res, False, f"go_to {name} refused: no map pose (is localization running?)")
         if self.pose_std is None or self.pose_std > self.max_pose_std:
             std = "unknown" if self.pose_std is None else f"{self.pose_std:.2f} m"
-            return self.reply(res, False, f"go_to {name} refused: pose uncertain (std {std}), set the starting pose first")
+            return self.reply(res, False,
+                              f"go_to {name} refused: pose uncertain (std {std}), set the starting pose first")
         if dist < self.keep_out:
             return self.reply(res, False, f"go_to {name} refused: {dist:.2f} m from the dock, undock first")
         x, y, yaw_deg = self.places[name]
@@ -135,11 +136,11 @@ class NavSkills(Node):
     def start(self, res, kind: str, goal, label: str):
         if self.busy:
             return self.reply(res, False, f"{label} refused: busy with {self.busy} (stop first)")
-        
+
         client = self.actions[kind]
         if not client.wait_for_server(timeout_sec=1.0):
             return self.reply(res, False, f"{label} refused: {ACTIONS[kind][1]} server not running")
-        
+
         self.busy = label
         client.send_goal_async(goal).add_done_callback(lambda f: self.on_goal_response(f, label))
         return self.reply(res, True, f"started: {label}")
@@ -156,7 +157,7 @@ class NavSkills(Node):
         wrapped = future.result()
         error = getattr(wrapped.result, "error_code", 0)
         text = f"{label}: {STATUS_NAMES.get(wrapped.status, wrapped.status)}" + (f" (error {error})" if error else "")
-        
+
         if self.busy == label:
             self.busy = None
         self.report(text)

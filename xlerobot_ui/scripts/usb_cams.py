@@ -7,7 +7,7 @@ For driving and mapping only: it opens the cameras, which LeRobot needs to itsel
 so don't run it during demo recording, policy trials, or the skill runner.
 
     ros2 run xlerobot_ui usb_cams.py --ros-args -p fps:=10.0
-    ros2 run xlerobot_ui usb_cams.py --ros-args -p right_wrist_device:=/dev/video5   # a camera moved off its udev-named port
+    ros2 run xlerobot_ui usb_cams.py --ros-args -p right_wrist_device:=/dev/video5   # camera off its udev port
 """
 import threading
 import time
@@ -27,7 +27,8 @@ class UsbCams(Node):
         self.quality = int(self.declare_parameter("jpeg_quality", 70).value)
         self.running = True
         devices = {name: self.declare_parameter(f"{name}_device", dev).value for name, dev in CAMERAS.items()}
-        self.threads = [threading.Thread(target=self.stream, args=(name, dev), daemon=True) for name, dev in devices.items()]
+        self.threads = [threading.Thread(target=self.stream, args=(name, dev), daemon=True)
+                        for name, dev in devices.items()]
         for t in self.threads:
             t.start()
 

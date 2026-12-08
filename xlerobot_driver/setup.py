@@ -1,6 +1,5 @@
 from setuptools import find_packages, setup
 
-
 package_name = "xlerobot_driver"
 
 
@@ -18,7 +17,7 @@ setup(
     maintainer_email="raibek885@users.noreply.github.com",
     description="ROS 2 bridge for the XLeRobot LeRobot hardware API.",
     license="Apache-2.0",
-    tests_require=["pytest"],
+    extras_require={"test": ["pytest"]},   # colcon test runs pytest on test/ (unittest discovery imports every module)
     entry_points={
         "console_scripts": [
             "xlerobot_driver = xlerobot_driver.driver_node:main",

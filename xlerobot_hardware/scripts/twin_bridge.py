@@ -18,9 +18,9 @@ Per-joint signs and offsets map LeRobot's calibrated zero onto the URDF zero; se
 
 import time
 
-import rclpy
 from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
+import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
@@ -43,7 +43,7 @@ class TwinBridge(Node):
         self.declare_parameter("driver_state", False)  # true: publish driver-style joint_states + base_velocity
         self.declare_parameter("odom_topic", "/odom")
         self.declare_parameter("base_velocity_topic", "base_velocity")
-        self.declare_parameter("urdf_joint_states_topic", "joint_states")  # twin's (or ros2_control's) URDF-named states
+        self.declare_parameter("urdf_joint_states_topic", "joint_states")  # URDF-named states (twin or ros2_control)
         self.declare_parameter("state_rate", 30.0)  # driver_state publish rate (Hz)
         # driver_state: republish only samples younger than this, so states stop when ros2_control stops publishing
         #     (as driver stops on a failed read): xlerobot_ros then sees them go stale

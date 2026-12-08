@@ -1,14 +1,15 @@
-"""Navigation for robot: URDF (robot_state_publisher), xlerobot_driver + twist_mux, wheel odometry (odom -> base_footprint)
+"""Robot for navigation: URDF (robot_state_publisher), xlerobot_driver + twist_mux, odometry (odom -> base_footprint).
     Sensor mounts (lidar_link, zed_*_camera_link) are in URDF (xlerobot_description)
 
-    ros2 launch xlerobot_navigation robot.launch.py                      # real robot (Foxglove / keyboard / Nav2 drive via twist_mux)
+    ros2 launch xlerobot_navigation robot.launch.py                      # real robot, driven through twist_mux
     ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
-    ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused in an EKF (config/ekf.yaml)
+    ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused (EKF, config/ekf.yaml)
     ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
 
 hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
     real_hardware.launch.py replaces driver, its own robot_state_publisher (real URDF) and wheel_odometry.py;
-    twist_mux's cmd_vel is stamped onto diff_drive_controller, which publishes /odom (and odom -> base_footprint unless ekf:=true).
+    twist_mux's cmd_vel is stamped onto diff_drive_controller, which publishes /odom
+        (and odom -> base_footprint unless ekf:=true).
 driver_topics:=true keeps driver's topics (joint_commands, its joint_states and base_velocity) for policy and teleop.
 mock_hardware is driver-only
 
@@ -36,17 +37,21 @@ def generate_launch_description():
     use_driver = PythonExpression(["'", hardware, "' == 'driver'"])
     hardware_launch = Path(get_package_share_directory("xlerobot_hardware")) / "launch" / "real_hardware.launch.py"
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
-    lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
+    hf_home = os.environ.get("HF_HOME", "~/.cache/huggingface")
+    lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(hf_home, "lerobot")
 
     actions = [
         DeclareLaunchArgument("mock_hardware", default_value="false"),
-        DeclareLaunchArgument("ekf", default_value="false", description="fuse the front ZED gyro (EKF publishes odom TF)"),
+        DeclareLaunchArgument("ekf", default_value="false",
+                              description="fuse the front ZED gyro (EKF publishes odom TF)"),
         DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
-                              description="servo buses: xlerobot_driver, or the ros2_control plugin (xlerobot_hardware)"),
+                              description="servo buses: xlerobot_driver, or the ros2_control plugin "
+                                          "(xlerobot_hardware)"),
         DeclareLaunchArgument("port1", default_value="/dev/xlerobot_left", description="ros2_control: bus 1"),
         DeclareLaunchArgument("port2", default_value="/dev/xlerobot_right", description="ros2_control: bus 2"),
         DeclareLaunchArgument("calibration_file",
-                              default_value=os.path.join(lerobot_home, "calibration/robots/xlerobot_2wheels/xlerobot.json"),
+                              default_value=os.path.join(lerobot_home,
+                                                         "calibration/robots/xlerobot_2wheels/xlerobot.json"),
                               description="ros2_control: LeRobot calibration"),
         Node(
             package="robot_state_publisher",
@@ -71,11 +76,14 @@ def generate_launch_description():
         Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
              parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}],
              condition=IfCondition(use_driver)),
-        # ros2_control: plugin + controllers; diff_drive_controller takes twist_mux's cmd_vel (stamped) and publishes /odom
+        # ros2_control: plugin + controllers;
+        #   diff_drive_controller takes twist_mux's cmd_vel (stamped) and publishes /odom
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(hardware_launch)),
-                                 launch_arguments={"odom_topic": "/odom", "twist_in": "cmd_vel", "driver_topics": "true",
+                                 launch_arguments={"odom_topic": "/odom", "twist_in": "cmd_vel",
+                                                   "driver_topics": "true",
                                                    "odom_tf": PythonExpression(["'", ekf, "' != 'true'"]),
-                                                   "port1": LaunchConfiguration("port1"), "port2": LaunchConfiguration("port2"),
+                                                   "port1": LaunchConfiguration("port1"),
+                                                   "port2": LaunchConfiguration("port2"),
                                                    "calibration_file": LaunchConfiguration("calibration_file")}.items(),
                                  condition=UnlessCondition(use_driver)),
         Node(package="robot_localization", executable="ekf_node", name="ekf_filter_node", output="screen",

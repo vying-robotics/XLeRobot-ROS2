@@ -4,7 +4,6 @@ import argparse
 from importlib import import_module
 from typing import Any
 
-
 ROBOT_TYPES = {
     "xlerobot": (
         "xlerobot_driver.hardware.xlerobot",

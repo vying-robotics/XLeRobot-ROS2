@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Plain Twist -> TwistStamped for diff_drive_controller, which only takes stamped commands;
+r"""Plain Twist -> TwistStamped for diff_drive_controller, which only takes stamped commands.
 twist_mux and its inputs (Nav2, docking, Foxglove, keyboard) use plain Twist.
 
-    ros2 run xlerobot_hardware twist_stamper.py --ros-args -r cmd_vel_in:=cmd_vel -r cmd_vel_out:=/diff_drive_controller/cmd_vel
+    ros2 run xlerobot_hardware twist_stamper.py --ros-args \
+        -r cmd_vel_in:=cmd_vel -r cmd_vel_out:=/diff_drive_controller/cmd_vel
 """
-import rclpy
 from geometry_msgs.msg import Twist, TwistStamped
+import rclpy
 from rclpy.node import Node
 
 

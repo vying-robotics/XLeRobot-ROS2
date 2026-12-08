@@ -3,7 +3,6 @@
 from math import degrees, isfinite, radians
 from typing import Iterable, Mapping
 
-
 ARM_JOINTS = (
     "left_arm_shoulder_pan",
     "left_arm_shoulder_lift",

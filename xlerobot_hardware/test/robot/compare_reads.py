@@ -1,4 +1,4 @@
-"""Step 1 comparison: plugin's /joint_states (averaged 1.5 s) against /tmp/ros2_control_reference.json; pass < 0.1 deg."""
+"""Step 1 comparison: plugin's /joint_states (averaged 1.5 s) vs /tmp/ros2_control_reference.json; pass < 0.1 deg."""
 import json
 import math
 import time
@@ -20,7 +20,8 @@ worst = 0.0
 for joint, r in ref.items():
     p = sum(acc[joint]) / len(acc[joint])
     worst = max(worst, abs(math.degrees(p - r)))
-    print(f"  {joint:14s} reference {math.degrees(r):+8.3f} deg  plugin {math.degrees(p):+8.3f} deg  diff {math.degrees(p - r):+.4f}")
+    print(f"  {joint:14s} reference {math.degrees(r):+8.3f} deg  plugin {math.degrees(p):+8.3f} deg  "
+          f"diff {math.degrees(p - r):+.4f}")
 print(f"worst difference {worst:.4f} deg over {len(ref)} joints: {'PASS' if worst < 0.1 else 'FAIL'} (< 0.1 deg)")
 node.destroy_node()
 rclpy.shutdown()

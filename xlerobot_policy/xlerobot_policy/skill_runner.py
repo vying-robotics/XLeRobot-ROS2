@@ -1,4 +1,4 @@
-"""Skill runner: learned skills as a ROS 2 action, start to rest, every run logged (docs/skill_runner.md)
+"""Skill runner: learned skills as a ROS 2 action, start to rest, every run logged (docs/skill_runner.md).
 
     ros2 run xlerobot_policy skill_runner --ros-args -p skills_file:=<skills.yaml>
 
@@ -16,33 +16,33 @@ Run cycle: preconditions -> start -> done (arms back near start pose and still, 
 runs.csv: outcome_source is auto (runner's verdict).
     Set it to human after checking a run's video (flywheel harvest) or label live with skill_trials (label_run service).
 """
+from collections import deque
 import csv
 import math
+from pathlib import Path
 import threading
 import time
-from collections import deque
-from pathlib import Path
 
-import rclpy
-import yaml
 from geometry_msgs.msg import PoseWithCovarianceStamped
+import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
-
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_interfaces.msg import SkillRun
 from xlerobot_interfaces.srv import LabelRun
+import yaml
 
-DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0, "stall_s": 8.0,
-            "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True}
+DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
+            "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True}
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
-                for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers excluded
+                for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
+                                                                                                        #   excluded
 
 
 class SkillRunner(Node):
@@ -50,9 +50,11 @@ class SkillRunner(Node):
         super().__init__("skill_runner", **node_kwargs)
         self.declare_parameter("skills_file", "")
         self.declare_parameter("check_docked", True)            # false: skip the docked precondition (bench tests)
-        self.declare_parameter("dock_xy", [-0.318, -0.013])     # docked base_footprint in map (xlerobot_navigation places.yaml)
+        self.declare_parameter("dock_xy", [-0.318, -0.013])     # docked base_footprint in map
+                                                                #   (xlerobot_navigation places.yaml)
         self.declare_parameter("docked_tolerance", 0.05)
-        self.declare_parameter("runs_file", "")                  # default: runs.csv in recorded dataset, else ~/xlerobot_runs
+        self.declare_parameter("runs_file", "")                  # default: runs.csv in recorded dataset,
+                                                                 #   else ~/xlerobot_runs
         spec = yaml.safe_load(Path(self.get_parameter("skills_file").value).read_text())["skill_runner"]
         self.defaults = {**DEFAULTS, **spec.get("defaults", {})}
         self.skills: dict[str, dict] = {name: {**self.defaults, **s} for name, s in spec["skills"].items()}
@@ -131,7 +133,8 @@ class SkillRunner(Node):
     def stalled(self, skill: dict, rest: list[float] | None) -> bool:
         """Stuck: barely moving for stall_s while away from rest (hovering after a missed grasp)."""
         moving = self.motion(skill["stall_s"])
-        return rest is not None and moving is not None and moving < skill["still_deg"] and self.off_rest(rest) >= skill["rest_deg"]
+        return (rest is not None and moving is not None and moving < skill["still_deg"]
+                and self.off_rest(rest) >= skill["rest_deg"])
 
     # Services
     def on_trigger(self, name: str, res):
@@ -286,7 +289,8 @@ class SkillRunner(Node):
                                                        last_answer=last_answer))
 
     def publish_status(self, text: str = "") -> None:
-        msg = SkillRun(skill=self.skill_name, phase=self.phase, outcome=self.last_outcome if self.phase == "idle" else "",
+        msg = SkillRun(skill=self.skill_name, phase=self.phase,
+                       outcome=self.last_outcome if self.phase == "idle" else "",
                        elapsed_s=float(time.monotonic() - self.started) if self.started else 0.0)
         msg.stamp = self.get_clock().now().to_msg()
         self.status_pub.publish(msg)

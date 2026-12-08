@@ -16,20 +16,19 @@ After each run:
 Verdicts go to the skill runner's label_run service, which rewrites the run's runs.csv row (outcome_source human).
 """
 import argparse
+from collections.abc import Callable
 import select
 import sys
 import termios
 import threading
 import time
 import tty
-from collections.abc import Callable
 
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_srvs.srv import Trigger
-
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_interfaces.srv import LabelRun
 
@@ -141,7 +140,7 @@ class Trials:
         sys.stdout.flush()
 
     def ask_verdict(self) -> str | None:
-        """s / f / d verdict, or None for Enter (skip: auto label stays)."""
+        """Read verdict s / f / d, or None for Enter (skip: auto label stays)."""
         self.out("  verdict: s = success, f = failure, d = discard (redo), Enter = skip (label later)")
         k = self.key(None)
         while k not in VERDICTS and k not in ("\n", "\r"):

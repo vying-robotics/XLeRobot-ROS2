@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Dock detection for opennav_docking: on each apriltag_ros detection of workbench tag,
-        look up its TF and publish as a PoseStamped on detected_dock_pose,
+"""Dock detection for opennav_docking from apriltag_ros detections of workbench tag.
+        On each detection, look up its TF and publish as a PoseStamped on detected_dock_pose,
         already in the docking server's fixed frame (odom)
     In camera frame the server transforms it at image stamp with a 0.2 s wait,
         and the EKF's odom TF sometimes arrives ~0.3 s late:
         one failed transform aborts approach ("Failed to transform detected dock pose")
-    Dock plugin (config/docking.yaml) converts tag pose into robot's docked pose with its external_detection_* offsets"""
-import rclpy
+    Dock plugin (config/docking.yaml) turns tag pose into robot's docked pose with its external_detection_* offsets"""
 from apriltag_msgs.msg import AprilTagDetectionArray
 from geometry_msgs.msg import PoseStamped
+import rclpy
 from rclpy.node import Node
 from tf2_ros import Buffer, TransformListener
 
@@ -19,7 +19,8 @@ class DockPoseRelay(Node):
         self.tag_frame = self.declare_parameter("tag_frame", "workbench_tag").value
         self.tag_id = self.declare_parameter("tag_id", 0).value
         self.fixed_frame = self.declare_parameter("fixed_frame", "odom").value  # = docking_server fixed_frame
-        self.buf = Buffer(); TransformListener(self.buf, self)
+        self.buf = Buffer()
+        TransformListener(self.buf, self)
         self.pub = self.create_publisher(PoseStamped, "detected_dock_pose", 10)
         self.create_subscription(AprilTagDetectionArray, "detections", self.on_detections, 10)
 
@@ -32,7 +33,8 @@ class DockPoseRelay(Node):
         except Exception as e:  # noqa: BLE001 - TF not ready yet
             self.get_logger().debug(f"tag TF: {e}")
             return
-        p = PoseStamped(); p.header = t.header
+        p = PoseStamped()
+        p.header = t.header
         p.pose.position.x, p.pose.position.y, p.pose.position.z = (t.transform.translation.x,
                                                                    t.transform.translation.y,
                                                                    t.transform.translation.z)
@@ -41,7 +43,8 @@ class DockPoseRelay(Node):
 
 
 def main():
-    rclpy.init(); n = DockPoseRelay()
+    rclpy.init()
+    n = DockPoseRelay()
     try:
         rclpy.spin(n)
     except KeyboardInterrupt:

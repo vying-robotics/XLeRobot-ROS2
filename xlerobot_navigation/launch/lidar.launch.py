@@ -1,12 +1,13 @@
-"""RPLIDAR A2M12 on /dev/rplidar (udev: hardware/udev/99-xlerobot.rules.template),
-    publishing /scan in frame lidar_link
+"""RPLIDAR A2M12 on /dev/rplidar (udev: hardware/udev/99-xlerobot.rules.template).
+    Publishes /scan in frame lidar_link
 
 The A2M12 runs at 256000 baud (also set by switch on USB adapter cable)
 
-Driver: Slamtec's sllidar_ros2 (built from source in ~/sllidar_ws and source ~/sllidar_ws/install/setup.bash). 
-    Not available through rosdep. 
+Driver: Slamtec's sllidar_ros2 (built from source in ~/sllidar_ws and source ~/sllidar_ws/install/setup.bash).
+    Not available through rosdep.
 Sensitivity mode with angle_compensate: 1800 beams per scan, constant count, ~74 % valid, 10 Hz
-The apt rplidar_ros 2.1.0 crashed in Sensitivity mode ("malloc(): invalid size") and gave only 360 beams in Standard mode
+The apt rplidar_ros 2.1.0 crashed in Sensitivity mode ("malloc(): invalid size")
+    and gave only 360 beams in Standard mode
 
 Optional cart-leg mask: filter:=true publishes /scan_filtered
 
@@ -28,7 +29,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("serial_port", default_value="/dev/rplidar"),
         DeclareLaunchArgument("frame_id", default_value="lidar_link"),
-        DeclareLaunchArgument("filter", default_value="false", description="publish /scan_filtered with the cart masked"),
+        DeclareLaunchArgument("filter", default_value="false",
+                              description="publish /scan_filtered with the cart masked"),
         Node(
             package="sllidar_ros2",
             executable="sllidar_node",

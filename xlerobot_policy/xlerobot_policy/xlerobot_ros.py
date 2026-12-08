@@ -1,4 +1,4 @@
-"""LeRobot robot `xlerobot_ros`: XLeRobot's arms through the ROS driver (xlerobot_driver), cameras read directly
+"""LeRobot robot `xlerobot_ros`: XLeRobot's arms through the ROS driver (xlerobot_driver), cameras read directly.
 
 xlerobot_driver stays the only owner of the servo buses (docs/skill_runner.md):
     observation: latest /joint_states (arm joints, driver units: degrees, gripper percent) + /base_velocity,
@@ -8,30 +8,34 @@ xlerobot_driver stays the only owner of the servo buses (docs/skill_runner.md):
     images: while connected, a thread publishes each camera's newest frame as JPEG on
         /<image_topic_prefix>/<camera>/image/compressed at ~image_publish_hz, independent of the control loop:
         Foxglove shows cameras during skills, while Nav2 drives between skills, and when idle.
-        Planner can look() (same topics as xlerobot_ui's usb_cams.py, which serves them when LeRobot doesn't hold cameras)
+        Planner can look()
+            (same topics as xlerobot_ui's usb_cams.py, which serves them when LeRobot doesn't hold cameras)
 Features and robot_type match xlerobot_2wheels (use_head=false), so recorded episodes merge with earlier datasets
 Run xlerobot_driver with write_joints_on_arrival:=true (no timer between command and bus write)
 
 Importing this module registers the robot type: RobotConfig `--robot.type=xlerobot_ros`
 """
-import threading
-import time
 from dataclasses import dataclass, field
 from functools import cached_property
 from math import degrees
+import threading
+import time
 from typing import Any
 
-import rclpy
 from geometry_msgs.msg import TwistStamped
 from lerobot.cameras import CameraConfig
 from lerobot.cameras.utils import make_cameras_from_configs
 from lerobot.robots import Robot, RobotConfig
+import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, JointState
-
-from xlerobot_driver.conversions import ARM_JOINTS, hardware_to_ros_position, ros_to_hardware_position
+from xlerobot_driver.conversions import (
+    ARM_JOINTS,
+    hardware_to_ros_position,
+    ros_to_hardware_position,
+)
 
 BASE_KEYS = ("x.vel", "theta.vel")
 
@@ -110,7 +114,8 @@ class XLeRobotROS(Robot):
         self._commands = self._node.create_publisher(JointState, self.config.joint_command_topic, 10)
         if self.config.publish_images and self.cameras:
             self._image_pubs = {name: self._node.create_publisher(
-                CompressedImage, f"{self.config.image_topic_prefix}/{name}/image/compressed", 1) for name in self.cameras}
+                CompressedImage, f"{self.config.image_topic_prefix}/{name}/image/compressed", 1)
+                for name in self.cameras}
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
         self._spin = threading.Thread(target=self._executor.spin, daemon=True)
@@ -159,7 +164,7 @@ class XLeRobotROS(Robot):
         return obs
 
     def _publish_images(self) -> None:
-        """Newest frame of each camera as JPEG every 1 / image_publish_hz s, in its own thread (not the control loop)."""
+        """Newest frame of each camera as JPEG every 1 / image_publish_hz s, in its own thread (not control loop)."""
         import cv2  # LeRobot's camera dependency
         period = 1.0 / self.config.image_publish_hz
         while not self._image_stop.wait(period):

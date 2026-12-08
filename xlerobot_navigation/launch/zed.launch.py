@@ -1,12 +1,14 @@
-"""Both ZED X Mini cameras by serial number:
+"""Both ZED X Mini cameras, by serial number.
     zed_front (4 mm, S/N 53676806) and zed_rear (2.2 mm, S/N 56608510)
 
 Needs ZED SDK and zed-ros2-wrapper (built in its own workspace, not a package.xml dependency, rosdep can't install it)
     ~/zed_ws on the Jetson:
         source ~/zed_ws/install/setup.bash first;
 
-ZED's own tracking and TF are off (config/zed_override.yaml). As a boot service the node needs LimitRTPRIO=5 (ZED Link driver >= 1.5.0).
-Rear camera starts START_DELAY_S after the front: if opened at the same moment through the one capture card, second camera stalls at "CAMERA OPENING"
+ZED's own tracking and TF are off (config/zed_override.yaml). As a boot service the node needs LimitRTPRIO=5 (ZED Link
+    driver >= 1.5.0).
+Rear camera starts START_DELAY_S after the front: if opened at the same moment through the one capture card,
+    second camera stalls at "CAMERA OPENING"
 
     ros2 launch xlerobot_navigation zed.launch.py                 # both
     ros2 launch xlerobot_navigation zed.launch.py rear:=false     # front only
@@ -27,7 +29,8 @@ START_DELAY_S = 10.0
 def generate_launch_description():
     override = str(Path(get_package_share_directory("xlerobot_navigation")) / "config" / "zed_override.yaml")
     zed_launch = str(Path(get_package_share_directory("zed_wrapper")) / "launch" / "zed_camera.launch.py")
-    actions = [DeclareLaunchArgument("front", default_value="true"), DeclareLaunchArgument("rear", default_value="true")]
+    actions = [DeclareLaunchArgument("front", default_value="true"),
+               DeclareLaunchArgument("rear", default_value="true")]
     for i, (name, serial) in enumerate(CAMERAS.items()):
         camera = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(zed_launch),

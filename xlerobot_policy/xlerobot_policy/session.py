@@ -1,14 +1,15 @@
-"""Policy session for the skill runner: a LeRobot rollout kept warm, driven by LeRobot's RolloutController
+"""Policy session for the skill runner: a LeRobot rollout kept warm, driven by LeRobot's RolloutController.
 
 One session = one policy (local or served) on the xlerobot_ros robot; skills switch by task text (set_task).
 Built from the same flags as lerobot-rollout (training/rollout_real.sh), e.g.
     --robot.type=xlerobot_ros --robot.cameras={...} --policy.path=... --inference.type=remote ...
-    --strategy.type=sentry --dataset.repo_id=local/flywheel_... (records every run) or --strategy.type=base (no recording)
+    --strategy.type=sentry --dataset.repo_id=local/flywheel_... (records every run)
+    or --strategy.type=base (no recording)
 """
-import sys
-import threading
 from collections.abc import Callable
 from pathlib import Path
+import sys
+import threading
 from typing import Protocol
 
 EventCallback = Callable[[str, str | None], None]   # (event name, VLM answer or error)
@@ -27,13 +28,14 @@ class Session(Protocol):
 
 
 def parse_rollout_config(args: list[str]):
-    """lerobot-rollout flags -> RolloutConfig through LeRobot's own parser (it reads sys.argv, e.g. for --policy.path)."""
-    from lerobot.cameras.opencv import OpenCVCameraConfig  # noqa: F401  registers camera type opencv (as lerobot-rollout)
+    """lerobot-rollout flags -> RolloutConfig through LeRobot's own parser (reads sys.argv, e.g. for --policy.path)."""
+    # Registers camera type opencv (as lerobot-rollout)
+    from lerobot.cameras.opencv import OpenCVCameraConfig  # noqa: F401
     from lerobot.configs import parser
     from lerobot.rollout.configs import RolloutConfig
     from lerobot.utils import register_third_party_plugins
-
-    import xlerobot_policy.xlerobot_ros     # noqa: F401  registers --robot.type=xlerobot_ros
+    # Registers --robot.type=xlerobot_ros
+    import xlerobot_policy.xlerobot_ros  # noqa: F401
 
     register_third_party_plugins()          # as lerobot-rollout: pip-installed robot / policy plugins
 
@@ -53,7 +55,12 @@ class LeRobotSession:
     """Builds the rollout context once (robot connected, policy loaded or server connected), then runs segments."""
 
     def __init__(self, args: list[str], on_event: EventCallback):
-        from lerobot.rollout import LinkedEvent, RolloutController, build_rollout_context, create_strategy
+        from lerobot.rollout import (
+            build_rollout_context,
+            create_strategy,
+            LinkedEvent,
+            RolloutController,
+        )
 
         self._on_event = on_event
         self.cfg = parse_rollout_config(args)
