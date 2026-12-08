@@ -5,6 +5,7 @@
     ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused (EKF, config/ekf.yaml)
     ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
+    ros2 launch xlerobot_navigation robot.launch.py safety:=false        # no lidar proximity stop (bench tests)
 
 hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
     real_hardware.launch.py replaces driver, its own robot_state_publisher (real URDF) and wheel_odometry.py;
@@ -12,6 +13,11 @@ hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
         (and odom -> base_footprint unless ekf:=true).
 driver_topics:=true keeps driver's topics (joint_commands, its joint_states and base_velocity) for policy and teleop.
 mock_hardware is driver-only
+
+safety:=true (default), safety layer 1 (config/collision_monitor.yaml): twist_mux's output goes to cmd_vel_mux,
+    and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.6 m
+    and stopping within 0.25 m of an obstacle in the direction of travel (lidar /scan).
+    With no scan, base doesn't move: start lidar.launch.py too.
 
 Arms are not commanded here
 """
@@ -34,6 +40,7 @@ def generate_launch_description():
     mock = LaunchConfiguration("mock_hardware")
     ekf = LaunchConfiguration("ekf")
     hardware = LaunchConfiguration("hardware")
+    safety = LaunchConfiguration("safety")
     use_driver = PythonExpression(["'", hardware, "' == 'driver'"])
     hardware_launch = Path(get_package_share_directory("xlerobot_hardware")) / "launch" / "real_hardware.launch.py"
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
@@ -47,6 +54,8 @@ def generate_launch_description():
         DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
                               description="servo buses: xlerobot_driver, or the ros2_control plugin "
                                           "(xlerobot_hardware)"),
+        DeclareLaunchArgument("safety", default_value="true", choices=["true", "false"],
+                              description="lidar proximity stop between twist_mux and the base (collision monitor)"),
         DeclareLaunchArgument("port1", default_value="/dev/xlerobot_left", description="ros2_control: bus 1"),
         DeclareLaunchArgument("port2", default_value="/dev/xlerobot_right", description="ros2_control: bus 2"),
         DeclareLaunchArgument("calibration_file",
@@ -68,10 +77,18 @@ def generate_launch_description():
             condition=IfCondition(use_driver),
         ),
         # Velocity priority (xlerobot_bringup/config/twist_mux.yaml): stop > Foxglove / keyboard > Nav2
-        # Its cmd_vel feeds the driver or, with ros2_control, the stamper to diff_drive_controller
+        # Its cmd_vel feeds the driver or, with ros2_control, the stamper to diff_drive_controller;
+        #   with safety:=true it goes through the collision monitor first (cmd_vel_mux -> cmd_vel)
         Node(package="twist_mux", executable="twist_mux", output="screen",
              parameters=[str(Path(get_package_share_directory("xlerobot_bringup")) / "config" / "twist_mux.yaml")],
-             remappings=[("cmd_vel_out", "cmd_vel")]),
+             remappings=[("cmd_vel_out",
+                          PythonExpression(["'cmd_vel_mux' if '", safety, "' == 'true' else 'cmd_vel'"]))]),
+        Node(package="nav2_collision_monitor", executable="collision_monitor", name="collision_monitor",
+             output="screen", parameters=[str(share / "config" / "collision_monitor.yaml")],
+             condition=IfCondition(safety)),
+        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_safety",
+             output="screen", parameters=[{"autostart": True, "node_names": ["collision_monitor"]}],
+             condition=IfCondition(safety)),
         # With EKF, it publishes odom -> base_footprint and wheel odometry only publishes /odom
         Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
              parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}],

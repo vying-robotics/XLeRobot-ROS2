@@ -1,0 +1,88 @@
+# Safety layer 1: lidar proximity stop (Nav2 collision monitor) between twist_mux and the base
+#   (robot.launch.py safety:=true)
+#   twist_mux -> cmd_vel_mux -> collision_monitor -> cmd_vel -> driver (or ros2_control's twist_stamper)
+#   so it limits every velocity source: Nav2, docking, Foxglove arrows, keyboard.
+# Zones only in the direction of travel. Margins on every side of the 58 cm base would be ~1.1 m wide, more than a door.
+#   Footprint (base_footprint): front x +0.10, back x -0.29, sides y +-0.29.
+#   Forward: slow (x 0.3) within 0.6 m of the front, stop within 0.25 m.
+#   Backward: the same behind.
+#   Turning in place: not guarded. The back corners sweep a 0.41 m radius, which needs a ring zone around the body
+#     (and the lidar's cart-leg filter): later work. The `rotation` zones exist only because, when no sub-zone matches
+#     the velocity, the monitor keeps the last one (Dec 8 test: a turn was stopped by the forward zone).
+#   The cart's own legs sit inside the footprint, where no zone reaches.
+# The lidar (/scan, 26 cm high) must run whenever the base is driven: with no scan for source_timeout the robot stops.
+# Docking's final approach drives up to the workbench: nav_skills.py switches the monitor off for that phase
+#   (/collision_monitor/toggle) and back on when docking ends.
+collision_monitor:
+  ros__parameters:
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_mux"
+    cmd_vel_out_topic: "cmd_vel"
+    enable_stamped_cmd_vel: false        # twist_mux, the driver and twist_stamper use plain Twist
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.5
+    source_timeout: 1.0                  # lidar runs at 10 Hz
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    polygons: ["stop", "slow"]
+    stop:
+      type: "velocity_polygon"
+      action_type: "stop"
+      min_points: 4                      # lidar points inside the zone before it acts (noise rejection)
+      holonomic: false
+      visualize: true
+      polygon_pub_topic: "collision_monitor/stop_zone"
+      enabled: true
+      velocity_polygons: ["forward", "backward", "rotation"]
+      forward:                           # 0.25 m ahead of the front edge, footprint width + 2 cm a side
+        points: "[[0.35, 0.31], [0.35, -0.31], [0.11, -0.31], [0.11, 0.31]]"
+        linear_min: 0.005
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+      backward:                          # 0.25 m behind the back edge
+        points: "[[-0.30, 0.31], [-0.30, -0.31], [-0.54, -0.31], [-0.54, 0.31]]"
+        linear_min: -2.0
+        linear_max: -0.005
+        theta_min: -3.0
+        theta_max: 3.0
+      rotation:                          # turning in place (|linear| < 5 mm/s): a zone where nothing can be
+        points: "[[9.0, 9.0], [9.1, 9.0], [9.1, 9.1], [9.0, 9.1]]"   # 4 points: Nav2 refused 3
+        linear_min: -0.005
+        linear_max: 0.005
+        theta_min: -3.0
+        theta_max: 3.0
+    slow:
+      type: "velocity_polygon"
+      action_type: "slowdown"
+      slowdown_ratio: 0.3
+      min_points: 4
+      holonomic: false
+      visualize: true
+      polygon_pub_topic: "collision_monitor/slow_zone"
+      enabled: true
+      velocity_polygons: ["forward", "backward", "rotation"]
+      forward:                           # 0.6 m ahead, 7 cm wider a side
+        points: "[[0.70, 0.36], [0.70, -0.36], [0.11, -0.36], [0.11, 0.36]]"
+        linear_min: 0.005
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+      backward:
+        points: "[[-0.30, 0.36], [-0.30, -0.36], [-0.89, -0.36], [-0.89, 0.36]]"
+        linear_min: -2.0
+        linear_max: -0.005
+        theta_min: -3.0
+        theta_max: 3.0
+      rotation:                          # turning in place (|linear| < 5 mm/s): a zone where nothing can be
+        points: "[[9.0, 9.0], [9.1, 9.0], [9.1, 9.1], [9.0, 9.1]]"   # 4 points: Nav2 refused 3
+        linear_min: -0.005
+        linear_max: 0.005
+        theta_min: -3.0
+        theta_max: 3.0
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: "/scan"
+      enabled: true

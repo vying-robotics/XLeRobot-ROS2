@@ -2,7 +2,7 @@
 
 Navigation for XLeRobot's differential-drive base: sensors (RPLIDAR A2M12, two ZED X Minis), wheel odometry, and SLAM mapping with slam_toolbox
 
-## Build (on Jetson, from the repo root)
+## Build (on Jetson, from the workspace root)
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -47,11 +47,32 @@ Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserSca
 
 ## Velocity commands (twist_mux)
 
-The driver (or, with `hardware:=ros2_control`, the stamper to `diff_drive_controller`) listens on `cmd_vel`, output of twist_mux (`xlerobot_bringup/config/twist_mux.yaml`), started by `robot.launch.py`.
+The driver (or, with `hardware:=ros2_control`, the stamper to `diff_drive_controller`) listens on `cmd_vel`.
+twist_mux (`xlerobot_bringup/config/twist_mux.yaml`, started by `robot.launch.py`) feeds it through the collision
+monitor: `twist_mux -> cmd_vel_mux -> collision_monitor -> cmd_vel`. With `safety:=false`, twist_mux publishes
+`cmd_vel` directly.
 
 Inputs by priority: `cmd_vel_stop` (skills Stop, 255) > `cmd_vel_ui` (Foxglove arrows, keyboard teleop, 90) > `cmd_vel_nav` (Nav2 controller, behaviors, docking, 10)
 
 A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take over from Nav2 at any time
+
+## Safety layer 1: lidar proximity stop
+
+`robot.launch.py safety:=true` (default) starts Nav2's collision monitor (`config/collision_monitor.yaml`) between twist_mux and mobile base, so it limits every velocity source: Nav2, docking, Foxglove arrows, keyboard.
+
+| Direction of travel | Slow to 30 % | Stop |
+| --- | --- | --- |
+| Forward | obstacle within 0.6 m of front | within 0.25 m |
+| Backward | within 0.6 m of back | within 0.25 m |
+| Turning in place | not guarded (back corners sweep a 0.41 m radius: needs a ring zone, later) | |
+
+- **Zones cover only direction of travel,** 2-7 cm wider than base on each side, so doorways stay passable.
+- **Lidar must run** (`lidar.launch.py`) whenever base is driven: with no `/scan` for 1 s, base stops.
+  Bench tests without the lidar: `safety:=false`.
+- **Docking exception:** docking's final approach drives up to workbench. `nav_skills.py` switches the monitor off (`/collision_monitor/toggle`) once docking reaches staging pose, and back on when docking ends or on Stop. The drive to staging pose and undocking stay guarded. Docking started outside `nav_skills.py` stays guarded, so it stops short of workbench.
+- **Zones in Foxglove:** `/collision_monitor/stop_zone`, `/collision_monitor/slow_zone`. State:
+  `/collision_monitor_state`.
+- **Check without hardware** (fake scans, all cases incl. docking): with `robot.launch.py mock_hardware:=true` and `nav_skills.py` running, `python3 test/safety_check.py`
 
 ## Navigation skills
 

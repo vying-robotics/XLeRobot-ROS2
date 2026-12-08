@@ -15,12 +15,18 @@ Safety: go_to is refused while robot is within keep_out_radius of the docked pos
     and unless AMCL's position std is below max_pose_std (an unset pose must never pass the keep-out check))
 
 Stop cancels every action that can move the base (navigate, path following, behaviors, docking) and sends zero velocity
+
+Safety layer 1 (robot.launch.py safety:=true): collision monitor would stop docking's final approach to workbench,
+    so dock switches it off once docking reaches staging pose (INITIAL_PERCEPTION).
+    It switches it back on when docking ends (any outcome), and on stop.
+    The drive to staging pose and undocking (reversing into the room) stay guarded.
 """
 import math
 
 from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import DockRobot, NavigateToPose, UndockRobot
+from nav2_msgs.srv import Toggle
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -61,6 +67,8 @@ class NavSkills(Node):
         self.status_pub = self.create_publisher(String, "skills/status",
                                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.cmd_pub = self.create_publisher(Twist, "cmd_vel_stop", 10)  # twist_mux's top priority
+        self.safety = self.create_client(Toggle, "collision_monitor/toggle", callback_group=cb)
+        self.safety_off = False  # collision monitor switched off for docking's final approach
         self.buf = Buffer()
         TransformListener(self.buf, self)
 
@@ -124,6 +132,7 @@ class NavSkills(Node):
         self.stop_timer = self.create_timer(0.1, self.send_zero)
 
         self.busy = None
+        self.set_safety(True)
         return self.reply(res, True, "stop: all navigation and docking goals cancelled")
 
     def send_zero(self):
@@ -131,6 +140,23 @@ class NavSkills(Node):
         self.stops_left -= 1
         if self.stops_left <= 0:
             self.stop_timer.cancel()
+
+    # Safety layer 1
+    def set_safety(self, enable: bool) -> None:
+        """Switch collision monitor on or off (no monitor: safety:=false, nothing to do)."""
+        if enable == (not self.safety_off):
+            return
+        if not self.safety.service_is_ready():
+            self.safety_off = not enable
+            return
+        self.safety.call_async(Toggle.Request(enable=enable))
+        self.safety_off = not enable
+        self.report(f"collision monitor {'on' if enable else 'off for final docking approach'}")
+
+    def on_dock_feedback(self, msg) -> None:
+        if msg.feedback.state in (DockRobot.Feedback.INITIAL_PERCEPTION, DockRobot.Feedback.CONTROLLING,
+                                  DockRobot.Feedback.RETRY):
+            self.set_safety(False)
 
     # Actions
     def start(self, res, kind: str, goal, label: str):
@@ -142,13 +168,16 @@ class NavSkills(Node):
             return self.reply(res, False, f"{label} refused: {ACTIONS[kind][1]} server not running")
 
         self.busy = label
-        client.send_goal_async(goal).add_done_callback(lambda f: self.on_goal_response(f, label))
+        feedback = self.on_dock_feedback if kind == "dock" else None
+        client.send_goal_async(goal, feedback_callback=feedback).add_done_callback(
+            lambda f: self.on_goal_response(f, label))
         return self.reply(res, True, f"started: {label}")
 
     def on_goal_response(self, future, label: str):
         handle = future.result()
         if not handle.accepted:
             self.busy = None
+            self.set_safety(True)
             self.report(f"{label}: rejected")
             return
         handle.get_result_async().add_done_callback(lambda f: self.on_result(f, label))
@@ -160,6 +189,7 @@ class NavSkills(Node):
 
         if self.busy == label:
             self.busy = None
+        self.set_safety(True)
         self.report(text)
 
     def distance_to_dock(self):
