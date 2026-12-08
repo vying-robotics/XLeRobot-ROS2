@@ -136,6 +136,8 @@ class XLeRobotROS(Robot):
 
     def _on_joint_states(self, msg: JointState) -> None:
         values = {f"{n}.pos": ros_to_hardware_position(n, p) for n, p in zip(msg.name, msg.position) if n in ARM_JOINTS}
+        if not values:
+            return   # other joint names on the topic (ros2_control's URDF names): not driver's state, not fresh
         with self._lock:
             self._positions.update(values)
             self._positions_time = time.monotonic()

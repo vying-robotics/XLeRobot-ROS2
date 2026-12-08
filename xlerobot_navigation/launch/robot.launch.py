@@ -6,9 +6,11 @@
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused in an EKF (config/ekf.yaml)
     ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
 
-hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md): real_hardware.launch.py replaces driver,
-its own robot_state_publisher (real URDF) and wheel_odometry.py; twist_mux's cmd_vel is stamped onto diff_drive_controller,
-which publishes /odom (and odom -> base_footprint unless ekf:=true). mock_hardware is driver-only
+hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
+    real_hardware.launch.py replaces driver, its own robot_state_publisher (real URDF) and wheel_odometry.py;
+    twist_mux's cmd_vel is stamped onto diff_drive_controller, which publishes /odom (and odom -> base_footprint unless ekf:=true).
+driver_topics:=true keeps driver's topics (joint_commands, its joint_states and base_velocity) for policy and teleop.
+mock_hardware is driver-only
 
 Arms are not commanded here
 """
@@ -71,7 +73,7 @@ def generate_launch_description():
              condition=IfCondition(use_driver)),
         # ros2_control: plugin + controllers; diff_drive_controller takes twist_mux's cmd_vel (stamped) and publishes /odom
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(hardware_launch)),
-                                 launch_arguments={"odom_topic": "/odom", "twist_in": "cmd_vel",
+                                 launch_arguments={"odom_topic": "/odom", "twist_in": "cmd_vel", "driver_topics": "true",
                                                    "odom_tf": PythonExpression(["'", ekf, "' != 'true'"]),
                                                    "port1": LaunchConfiguration("port1"), "port2": LaunchConfiguration("port2"),
                                                    "calibration_file": LaunchConfiguration("calibration_file")}.items(),

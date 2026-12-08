@@ -40,6 +40,8 @@ What the plugin does in each lifecycle step:
 
 The plugin never writes the servos' stored settings (gains, modes, calibration, ids).
 
+**Driver topics.** The policy (`xlerobot_ros`), skill runner and leader-arm teleop speak `xlerobot_driver`'s topics. `driver_topics:=true` (on whenever `robot.launch.py` or `leader_follower.launch.py` run with `hardware:=ros2_control`) adds `xlerobot_sim`'s `twin_bridge`: `joint_commands` → `arms_controller`, and the driver's `joint_states` (driver names and units) and `base_velocity` back at 30 Hz, so they run unchanged. The plugin's URDF-named states then move to `/joint_state_broadcaster/joint_states`: with both on `/joint_states`, the extra traffic slowed the policy's inference about 4× (pauses between action chunks ~4 s instead of ~1 s).
+
 ## Software tests (no servos)
 
 From the repo root, in the Jazzy dev image:
@@ -75,8 +77,8 @@ test, then turns torque off and stops, printing the control-loop overruns.
 | 2. Arm moves | Arms at rest, clear of everything | `$T/with_plugin.sh $T/arm_moves.py` | Each joint follows a 3° step (residual ≤ 2°), 25° wrist-roll step reached, 5 s hold within 1° |
 | 3. Wheels lifted | Base on blocks, wheels free; tape mark on each tyre | `$T/with_plugin.sh $T/wheels_lifted.py` | Wheel speeds as expected, forward / left turn in the right direction, stop < 0.5 s after the last command |
 | 4. Floor + docking | Robot at dock, on battery power, supervised | `ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control` + localization, docking, UI as usual; a 1 m drive and a 90° turn against a tape measure, then 5 × undock → across room → dock, `xlerobot-tools/docking/dock_err.py` after each | Drive within ~2 cm, turn within a few degrees; 5 / 5 docks within 1.4 cm (driver: mean 1.2 cm) |
-| 5. Leader-arm teleop | Once wired into bringup / navigation | Teleop through `arms_controller` | Same feel as with the driver |
-| 6. Policy check | Once wired into bringup / navigation | Skill runner, 10 trials (SmolVLA real + sim) | Close to its 14 / 20 in E1 |
+| 5. Leader-arm teleop | Leader arms connected; followers at rest, leaders in the same pose | `ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=ros2_control` | Same feel as with driver (same movement with both) |
+| 6. Policy check | Docked, bucket scene as in E1 | `ros2 launch xlerobot_hardware real_hardware.launch.py driver_topics:=true` instead of driver, then the skill runner as usual; 10 `place_bucket` trials (SmolVLA real + sim) | Close to E1 performance |
 
 ## Notes from robot tests
 

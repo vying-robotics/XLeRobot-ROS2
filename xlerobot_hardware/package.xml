@@ -25,7 +25,7 @@
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>xlerobot_description</exec_depend>
-  <exec_depend>xlerobot_sim</exec_depend>   <!-- controllers.yaml and twin_bridge.yaml (joint map) -->
+  <exec_depend>xlerobot_sim</exec_depend>   <!-- controllers.yaml, twin_bridge.yaml (joint map), twin_bridge.py (driver_topics) -->
 
   <test_depend>ament_cmake_gtest</test_depend>
 

@@ -1,9 +1,25 @@
-"""Start the XLeRobot driver and name-based leader/follower teleop."""
+"""Start XLeRobot driver and name-based leader/follower teleop.
+
+    ros2 launch xlerobot_bringup leader_follower.launch.py                          # xlerobot_driver
+    ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=ros2_control   # ros2_control plugin (docs/ros2_control.md)
+
+hardware:=ros2_control: xlerobot_hardware's real_hardware.launch.py (driver_topics:=true) replaces driver:
+its twin_bridge turns joint_commands into /arms_controller/commands with the same LeRobot <-> URDF maths
+(xlerobot_sim/config/twin_bridge.yaml) and publishes driver's joint_states and base_velocity back.
+mock_hardware:=true then only mocks the leaders (fake servo buses: port1 / port2)
+"""
+
+import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import (
+    LaunchConfiguration,
+    PathJoinSubstitution,
+    PythonExpression,
+)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -25,12 +41,21 @@ def generate_launch_description() -> LaunchDescription:
     arm_p_coefficient = LaunchConfiguration("arm_p_coefficient")
     state_publish_rate = LaunchConfiguration("state_publish_rate")
     command_rate = LaunchConfiguration("command_rate")
+    hardware = LaunchConfiguration("hardware")
+    ros2_control = PythonExpression(["'", hardware, "' == 'ros2_control'"])
+    # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
+    lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
 
     return LaunchDescription(
         [
             DeclareLaunchArgument("mock_hardware", default_value="false"),
             DeclareLaunchArgument("use_driver", default_value="true",
                                   description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, takes joint_commands)"),
+            DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
+                                  description="Follower servo buses: xlerobot_driver, or the ros2_control plugin (xlerobot_hardware)"),
+            DeclareLaunchArgument("calibration_file",
+                                  default_value=os.path.join(lerobot_home, "calibration/robots/xlerobot_2wheels/xlerobot.json"),
+                                  description="ros2_control: LeRobot calibration"),
             DeclareLaunchArgument("robot_variant", default_value="xlerobot_2wheels"),
             DeclareLaunchArgument("robot_id", default_value="xlerobot"),
             DeclareLaunchArgument("calibrate_on_connect", default_value="false"),
@@ -44,7 +69,8 @@ def generate_launch_description() -> LaunchDescription:
             Node(
                 package="xlerobot_driver",
                 executable="xlerobot_driver",
-                condition=IfCondition(LaunchConfiguration("use_driver")),
+                condition=IfCondition(PythonExpression(
+                    ["'", LaunchConfiguration("use_driver"), "' == 'true' and '", hardware, "' == 'driver'"])),
                 parameters=[
                     driver_config,
                     {
@@ -69,6 +95,14 @@ def generate_launch_description() -> LaunchDescription:
                 ],
                 output="screen",
                 emulate_tty=True,
+            ),
+            # ros2_control: plugin + controllers + driver-topic bridge instead of driver
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(PathJoinSubstitution(
+                    [FindPackageShare("xlerobot_hardware"), "launch", "real_hardware.launch.py"])),
+                launch_arguments={"port1": port1, "port2": port2, "driver_topics": "true",
+                                  "calibration_file": LaunchConfiguration("calibration_file")}.items(),
+                condition=IfCondition(ros2_control),
             ),
             Node(
                 package="xlerobot_teleop",
