@@ -42,6 +42,8 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("mock_hardware", default_value="false"),
             DeclareLaunchArgument("use_driver", default_value="true",
                                   description="Start xlerobot_driver (false: something else, e.g. MuJoCo twin, takes joint_commands)"),
+            DeclareLaunchArgument("use_mux", default_value=LaunchConfiguration("use_driver"),
+                                  description="Start twist_mux (cmd_vel for driver or ros2_control), default follows use_driver"),
             DeclareLaunchArgument("robot_variant", default_value="xlerobot_2wheels"),
             DeclareLaunchArgument("robot_id", default_value="xlerobot"),
             DeclareLaunchArgument("calibrate_on_connect", default_value="false"),
@@ -82,14 +84,14 @@ def generate_launch_description() -> LaunchDescription:
                 output="screen",
                 emulate_tty=True,
             ),
-            # Velocity priority (config/twist_mux.yaml): stop > gamepad > Foxglove > Nav2, output on cmd_vel to driver
+            # Velocity priority (config/twist_mux.yaml): stop > gamepad > Foxglove > Nav2, output on cmd_vel (driver or ros2_control)
             Node(
                 package="twist_mux",
                 executable="twist_mux",
                 namespace=namespace,
                 parameters=[mux_config],
                 remappings=[("cmd_vel_out", "cmd_vel")],
-                condition=IfCondition(LaunchConfiguration("use_driver")),
+                condition=IfCondition(LaunchConfiguration("use_mux")),
                 output="screen",
             ),
             # game_controller_node (SDL GameController): same standard Xbox layout wired (xpad) and over Bluetooth

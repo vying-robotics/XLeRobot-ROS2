@@ -39,7 +39,8 @@ def generate_launch_description():
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
     lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
 
-    driver_args = {"mock_hardware": mock, "enable_macro": "false", "use_driver": use_driver}.items()
+    # twist_mux always: cmd_vel feeds driver or, with ros2_control, the stamper to diff_drive_controller
+    driver_args = {"mock_hardware": mock, "enable_macro": "false", "use_driver": use_driver, "use_mux": "true"}.items()
     actions = [
         DeclareLaunchArgument("mock_hardware", default_value="false"),
         DeclareLaunchArgument("teleop", default_value="true", description="gamepad teleop (false: driver only)"),
