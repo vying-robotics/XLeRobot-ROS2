@@ -63,7 +63,7 @@ class LeaderArmsPublisher(Node):
                 use_degrees=True,
             )
             arm = SOLeader(config)
-            if not arm.is_calibrated:
+            if not arm.calibration:   # loaded from file; is_calibrated reads bus (LeRobot 0.7), not connected yet
                 self.get_logger().warning(
                     f"Leader '{config.id}' has no calibration file. Calibrate it with LeRobot first "
                     "(e.g. run training/teleop_leader.sh once)."
