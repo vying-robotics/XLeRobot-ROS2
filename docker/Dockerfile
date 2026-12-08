@@ -15,7 +15,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-slam-toolbox \
       ros-jazzy-robot-localization \
       ros-jazzy-foxglove-bridge \
-      ros-jazzy-joy \
       ros-jazzy-mujoco-ros2-control \
       ros-jazzy-teleop-twist-keyboard \
       python3-pip \

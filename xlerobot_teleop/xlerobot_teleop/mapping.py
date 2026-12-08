@@ -1,25 +1,7 @@
-"""Pure functions shared by teleoperation nodes and tests."""
+"""Pure functions for leader-follower teleoperation and its tests."""
 
 from math import isfinite
 from typing import Iterable, Sequence
-
-
-def axis_value(axes: Sequence[float], index: int, deadzone: float) -> float:
-    """Read a joystick axis safely and apply a symmetric deadzone."""
-    if not 0.0 <= deadzone < 1.0:
-        raise ValueError("deadzone must be in [0, 1)")
-    if index < 0 or index >= len(axes):
-        return 0.0
-    value = float(axes[index])
-    if not isfinite(value) or abs(value) <= deadzone:
-        return 0.0
-    magnitude = (abs(value) - deadzone) / (1.0 - deadzone)
-    return (-1.0 if value < 0.0 else 1.0) * magnitude
-
-
-def button_pressed(buttons: Sequence[int], index: int) -> bool:
-    """Read a joystick button safely."""
-    return 0 <= index < len(buttons) and bool(buttons[index])
 
 
 def clamp(value: float, lower: float, upper: float) -> float:

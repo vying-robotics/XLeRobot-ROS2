@@ -1,8 +1,7 @@
-"""Navigation for robot: URDF (robot_state_publisher), xlerobot_driver + gamepad teleop, wheel odometry (odom -> base_footprint)
+"""Navigation for robot: URDF (robot_state_publisher), xlerobot_driver + twist_mux, wheel odometry (odom -> base_footprint)
     Sensor mounts (lidar_link, zed_*_camera_link) are in URDF (xlerobot_description)
 
-    ros2 launch xlerobot_navigation robot.launch.py                      # real robot, gamepad driving (hold A)
-    ros2 launch xlerobot_navigation robot.launch.py teleop:=false        # driver + twist_mux only (Nav2 / keyboard / Foxglove drive)
+    ros2 launch xlerobot_navigation robot.launch.py                      # real robot (Foxglove / keyboard / Nav2 drive via twist_mux)
     ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused in an EKF (config/ekf.yaml)
     ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
@@ -11,7 +10,7 @@ hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md): real_hardware.
 its own robot_state_publisher (real URDF) and wheel_odometry.py; twist_mux's cmd_vel is stamped onto diff_drive_controller,
 which publishes /odom (and odom -> base_footprint unless ekf:=true). mock_hardware is driver-only
 
-Arms are not commanded here; trajectory macro is off so no gamepad button can move them
+Arms are not commanded here
 """
 import os
 from pathlib import Path
@@ -29,9 +28,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     share = Path(get_package_share_directory("xlerobot_navigation"))
     urdf = Path(get_package_share_directory("xlerobot_description")) / "urdf" / "xlerobot.urdf.xacro"
-    bringup_launch = Path(get_package_share_directory("xlerobot_bringup")) / "launch" / "joy_teleop.launch.py"
     mock = LaunchConfiguration("mock_hardware")
-    teleop = LaunchConfiguration("teleop")
     ekf = LaunchConfiguration("ekf")
     hardware = LaunchConfiguration("hardware")
     use_driver = PythonExpression(["'", hardware, "' == 'driver'"])
@@ -39,11 +36,8 @@ def generate_launch_description():
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
     lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
 
-    # twist_mux always: cmd_vel feeds driver or, with ros2_control, the stamper to diff_drive_controller
-    driver_args = {"mock_hardware": mock, "enable_macro": "false", "use_driver": use_driver, "use_mux": "true"}.items()
     actions = [
         DeclareLaunchArgument("mock_hardware", default_value="false"),
-        DeclareLaunchArgument("teleop", default_value="true", description="gamepad teleop (false: driver only)"),
         DeclareLaunchArgument("ekf", default_value="false", description="fuse the front ZED gyro (EKF publishes odom TF)"),
         DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
                               description="servo buses: xlerobot_driver, or the ros2_control plugin (xlerobot_hardware)"),
@@ -58,21 +52,19 @@ def generate_launch_description():
             parameters=[{"robot_description": ParameterValue(Command(["xacro ", str(urdf)]), value_type=str)}],
             condition=IfCondition(use_driver),
         ),
-        # Driver + joystick + teleop; teleop:=false starts same driver without the gamepad nodes
-        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(bringup_launch)), launch_arguments=driver_args,
-                                 condition=IfCondition(teleop)),
         Node(
             package="xlerobot_driver",
             executable="xlerobot_driver",
             parameters=[str(Path(get_package_share_directory("xlerobot_bringup")) / "config" / "driver.yaml"),
                         {"mock_hardware": ParameterValue(mock, value_type=bool)}],
             output="screen",
-            condition=IfCondition(PythonExpression(["'", teleop, "' != 'true' and '", hardware, "' == 'driver'"])),
+            condition=IfCondition(use_driver),
         ),
-        # Velocity priority for driver-only case (with teleop, joy_teleop.launch.py starts its own mux)
+        # Velocity priority (xlerobot_bringup/config/twist_mux.yaml): stop > Foxglove / keyboard > Nav2
+        # Its cmd_vel feeds the driver or, with ros2_control, the stamper to diff_drive_controller
         Node(package="twist_mux", executable="twist_mux", output="screen",
              parameters=[str(Path(get_package_share_directory("xlerobot_bringup")) / "config" / "twist_mux.yaml")],
-             remappings=[("cmd_vel_out", "cmd_vel")], condition=UnlessCondition(teleop)),
+             remappings=[("cmd_vel_out", "cmd_vel")]),
         # With EKF, it publishes odom -> base_footprint and wheel odometry only publishes /odom
         Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
              parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}],

@@ -1,8 +1,7 @@
-# Velocity command priority for the base (twist_mux): the driver listens on cmd_vel, the mux's output.
+# Velocity command priority for the base (twist_mux): the driver (or ros2_control's stamper) listens on cmd_vel, the mux's output.
 # A higher priority wins while its topic keeps publishing (within timeout); when it goes quiet, the next takes over.
 #   cmd_vel_stop  255  skills Stop (xlerobot_navigation nav_skills.py): zero for 1 s over everything
-#   cmd_vel_joy   100  gamepad teleop (only while A is held) and the trajectory macro
-#   cmd_vel_ui     90  Foxglove teleop arrows (xlerobot_ui)
+#   cmd_vel_ui     90  Foxglove teleop arrows (xlerobot_ui), keyboard teleop
 #   cmd_vel_nav    10  Nav2 controller, recovery behaviors, docking server
 twist_mux:
   ros__parameters:
@@ -12,10 +11,6 @@ twist_mux:
         topic: cmd_vel_stop
         timeout: 0.5
         priority: 255
-      joy:
-        topic: cmd_vel_joy
-        timeout: 0.5
-        priority: 100
       ui:
         topic: cmd_vel_ui
         timeout: 0.5

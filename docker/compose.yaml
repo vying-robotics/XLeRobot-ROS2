@@ -16,7 +16,6 @@ services:
     device_cgroup_rules:
       - "c 166:* rmw"                             # /dev/ttyACM* (servo boards)
       - "c 188:* rmw"                             # /dev/ttyUSB* (USB-serial adapters)
-      - "c 13:* rmw"                              # /dev/input/* (gamepad for joy_teleop)
       - "c 81:* rmw"                              # /dev/video* (USB cameras)
     ipc: host
     environment:

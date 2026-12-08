@@ -1,6 +1,6 @@
 """Build a map with slam_toolbox: robot (driver, wheel odometry, TFs), lidar and online async SLAM
 
-    ros2 launch xlerobot_navigation mapping.launch.py                 # drive with gamepad (hold A)
+    ros2 launch xlerobot_navigation mapping.launch.py                 # drive from Foxglove or keyboard
     ros2 launch xlerobot_navigation mapping.launch.py filter:=false   # SLAM on raw /scan (default: /scan_filtered)
 
 1. Drive slowly through every room
@@ -41,12 +41,10 @@ def generate_launch_description():
     )
     return LaunchDescription([
         DeclareLaunchArgument("filter", default_value="true", description="SLAM on /scan_filtered (robot masked)"),
-        DeclareLaunchArgument("teleop", default_value="true"),
         DeclareLaunchArgument("mock_hardware", default_value="false"),
         DeclareLaunchArgument("ekf", default_value="false", description="fuse the front ZED gyro"),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share / "launch" / "robot.launch.py")),
-                                 launch_arguments={"teleop": LaunchConfiguration("teleop"),
-                                                   "mock_hardware": LaunchConfiguration("mock_hardware"),
+                                 launch_arguments={"mock_hardware": LaunchConfiguration("mock_hardware"),
                                                    "ekf": LaunchConfiguration("ekf")}.items()),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share / "launch" / "lidar.launch.py")),
                                  launch_arguments={"filter": flt}.items()),
