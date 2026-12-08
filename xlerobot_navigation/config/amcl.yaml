@@ -39,9 +39,7 @@ amcl:
     z_max: 0.05
     z_rand: 0.5
     z_short: 0.05
-    # Start pose: docked at workbench (docking.yaml), where robot normally starts
-    # Start it docked and AMCL starts localized.
+    # Start pose: map origin by default; a robot profile sets its usual start (e.g. docked) through amcl_params.
     #   From anywhere else, publish /initialpose (Foxglove 3D panel pose estimate, or RViz "2D Pose Estimate")
-    #   The map origin (mapping start) faces away from workbench: starting docked with an origin default flips scan 180 deg
     set_initial_pose: true
-    initial_pose: {x: -0.318, y: -0.013, z: 0.0, yaw: 3.0924}
+    initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}   # map origin (where mapping started); a profile overrides it (amcl_params)

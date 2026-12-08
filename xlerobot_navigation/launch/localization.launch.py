@@ -1,8 +1,9 @@
 """Localize on a saved map with AMCL: 
      robot (driver, odometry, EKF), lidar with robot mask, map_server, and AMCL under lifecycle manager.
 
-    ros2 launch xlerobot_navigation localization.launch.py                 # maps/home.yaml, gyro fused, Nav2 / Foxglove / keyboard drive
-    ros2 launch xlerobot_navigation localization.launch.py map:=/path/to/other.yaml
+    ros2 launch xlerobot_navigation localization.launch.py map:=/path/to/map.yaml   # gyro fused, Nav2 / Foxglove / keyboard drive
+    ros2 launch xlerobot_navigation localization.launch.py map:=... amcl_params:=<robot profile>/config/amcl_start.yaml
+A robot profile package (map, start pose, places, dock) normally wraps this launch
 
 AMCL starts at map origin (where mapping started, config/amcl.yaml): park robot there, same heading. 
      From anywhere else set pose with /initialpose (RViz "2D Pose Estimate")
@@ -22,7 +23,9 @@ from launch_ros.actions import Node
 def generate_launch_description():
     share = Path(get_package_share_directory("xlerobot_navigation"))
     return LaunchDescription([
-        DeclareLaunchArgument("map", default_value=str(share / "maps" / "home.yaml")),
+        DeclareLaunchArgument("map", description="Map YAML (map_saver_cli output), e.g. from the robot profile package"),
+        DeclareLaunchArgument("amcl_params", default_value=str(share / "config" / "amcl.yaml"),
+                              description="Extra AMCL parameters on top of config/amcl.yaml (e.g. initial_pose)"),
         DeclareLaunchArgument("ekf", default_value="true"),
         DeclareLaunchArgument("mock_hardware", default_value="false"),
         DeclareLaunchArgument("rviz", default_value="false"),
@@ -34,7 +37,7 @@ def generate_launch_description():
         Node(package="nav2_map_server", executable="map_server", name="map_server", output="screen",
              parameters=[{"yaml_filename": LaunchConfiguration("map")}]),
         Node(package="nav2_amcl", executable="amcl", name="amcl", output="screen",
-             parameters=[str(share / "config" / "amcl.yaml")]),
+             parameters=[str(share / "config" / "amcl.yaml"), LaunchConfiguration("amcl_params")]),
         Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_localization",
              output="screen", parameters=[{"autostart": True, "node_names": ["map_server", "amcl"]}]),
         Node(package="rviz2", executable="rviz2", name="rviz", output="screen", condition=IfCondition(LaunchConfiguration("rviz"))),

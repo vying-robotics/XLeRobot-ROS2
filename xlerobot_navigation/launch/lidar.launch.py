@@ -1,4 +1,4 @@
-"""RPLIDAR A2M12 on /dev/rplidar (udev: hardware/udev/99-xlerobot.rules),
+"""RPLIDAR A2M12 on /dev/rplidar (udev: hardware/udev/99-xlerobot.rules.template),
     publishing /scan in frame lidar_link
 
 The A2M12 runs at 256000 baud (also set by switch on USB adapter cable)

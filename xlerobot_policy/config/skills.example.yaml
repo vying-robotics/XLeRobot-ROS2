@@ -1,0 +1,31 @@
+# Skill runner example (xlerobot_policy/skill_runner.py, docs/skill_runner.md): a project keeps its own skills file
+#   ros2 run xlerobot_policy skill_runner --ros-args -p skills_file:=<skills.yaml>
+#   session: one policy, kept warm; flags as for lerobot-rollout. Skills switch by task text (one the policy was trained on)
+#   skills: name -> task text, timeout, done check (VLM question, needs --planner.* in session args)
+skill_runner:
+  session:
+    policy: my_policy
+    args:
+      - --robot.type=xlerobot_ros
+      - '--robot.cameras={head: {type: opencv, index_or_path: /dev/cam_head, width: 640, height: 480, fps: 30, fourcc: MJPG}}'
+      - --policy.path=/path/to/pretrained_model   # checkpoint folder itself (config.json, model.safetensors)
+      - --task=Pick up the cube
+      - --strategy.type=sentry                    # records every run (data flywheel)
+      - --dataset.repo_id=local/rollout_my_policy # LeRobot requires rollout_ for rollout datasets
+      - --dataset.single_task=Pick up the cube
+      - --dataset.push_to_hub=false
+      - --interactive=true
+      - --fps=30
+  defaults:
+    timeout_s: 60.0
+    min_run_s: 5.0          # ignore stillness before this (reach starts slowly)
+    rest_deg: 5.0           # done = every arm joint within rest_deg of run's start (rest) pose ...
+    still_deg: 3.0          # ... and moving less than still_deg ...
+    still_window_s: 2.0     # ... over still_window_s
+    stall_s: 8.0            # stalled = moving less than still_deg for stall_s while away from rest
+    require_docked: true
+    reset_timeout_s: 60.0   # return to rest after run
+  skills:
+    pick_cube:
+      task: Pick up the cube
+      done_check: Is the cube in the gripper? Answer yes or no.

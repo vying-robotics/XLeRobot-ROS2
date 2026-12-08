@@ -7,7 +7,7 @@
 Each Trigger starts a Nav2 / docking action and returns right away (Foxglove's bridge can't call ROS 2 actions),
     progress and results go to /skills/status. 
     Stop cancels all goals of the three actions, also ones sent from elsewhere, and sends zero velocity.
-    Places and the dock are specified in config/places.yaml
+    Places and dock come from the places file (xlerobot_ui ui.launch.py places_file; config/places.yaml is an example)
 
 Safety: go_to is refused while robot is within keep_out_radius of the docked pose
     (Nav2 can't reverse, so a goal from next to the workbench turns robot in place there:

@@ -25,10 +25,12 @@ def generate_launch_description():
     bridge = Path(get_package_share_directory("foxglove_bridge")) / "launch" / "foxglove_bridge_launch.xml"
     return LaunchDescription([
         DeclareLaunchArgument("port", default_value="8765"),
+        DeclareLaunchArgument("places_file", default_value=str(navigation / "config" / "places.yaml"),
+                              description="nav_skills places and dock (robot profile)"),
         IncludeLaunchDescription(AnyLaunchDescriptionSource(str(bridge)),
                                  launch_arguments={"port": LaunchConfiguration("port")}.items()),
         Node(package="xlerobot_navigation", executable="nav_skills.py", name="nav_skills", output="screen",
-             parameters=[str(navigation / "config" / "places.yaml")]),
+             parameters=[LaunchConfiguration("places_file")]),
         # Heading arrow for 3D panel: robot centre -> 0.4 m ahead in base_footprint, moves with TF (frame_locked)
         # Explicit marker since Foxglove draws /amcl_pose arrow backwards
         ExecuteProcess(cmd=["ros2", "topic", "pub", "-r", "2", "/ui/heading", "visualization_msgs/msg/Marker", HEADING_MARKER],

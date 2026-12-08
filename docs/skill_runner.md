@@ -101,7 +101,7 @@ src/xlerobot_interfaces/
 
 ```
 # action/RunSkill.action: one learned skill, start to rest
-string skill            # key in xlerobot_policy/config/skills.yaml (place_bucket, pick_tool, ...)
+string skill            # key in the skills file (skills_file parameter: place_bucket, pick_tool, ...)
 string task             # optional: another trained instruction ("Put purple pen in the cup"), empty = skill's own
 float32 timeout_s       # 0 = skill default
 bool record             # false skips the flywheel dataset (dry runs)

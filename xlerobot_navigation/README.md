@@ -41,7 +41,7 @@ TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) �
 4. In second terminal:
     1. `mkdir -p ~/maps`
     2. `ros2 run nav2_map_server map_saver_cli -f ~/maps/home`
-    3. Copy `home.yaml` and `home.pgm` into `maps/`
+    3. Copy `home.yaml` and `home.pgm` into your robot profile package's `maps/` (this robot: `butler_bringup`)
 
 Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserScan `/scan`, TF
 
@@ -56,7 +56,7 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 ## Navigation skills
 
 `scripts/nav_skills.py` turns docking and Nav2 goals into Trigger services:
-`/skills/dock`, `/skills/undock`, `/skills/stop`, `/skills/go_to_<place>` (dock and places in `config/places.yaml`), status on `/skills/status`.
+`/skills/dock`, `/skills/undock`, `/skills/stop`, `/skills/go_to_<place>` (dock and places from `places_file`: `config/places.yaml` is an example, a robot profile has the real ones), status on `/skills/status`
 
 Skills start their action and return at once. Go-to is refused within 0.45 m of dock (undock first since Nav2 can't reverse) and while AMCL's position std is above 0.15 m (set starting pose first)
 

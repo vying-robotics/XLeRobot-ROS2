@@ -1,6 +1,6 @@
 # One learned skill, start to rest (xlerobot_policy skill_runner)
 # Goal
-string skill            # key in xlerobot_policy/config/skills.yaml (place_bucket, pick_tool, ...)
+string skill            # key in the skill runner's skills file (place_bucket, pick_tool, ...)
 string task             # optional: another trained instruction ("Put the purple pen in the cup"); empty = skill's own
 float32 timeout_s       # 0 = skill's default
 bool record             # false skips the flywheel dataset (dry runs)

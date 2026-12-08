@@ -7,7 +7,7 @@
 2. Go back to start to close the loop
 3. Then save (in another terminal):
     ros2 run nav2_map_server map_saver_cli -f ~/maps/home
-4. Copy home.yaml / home.pgm into this package's maps/
+4. Copy home.yaml / home.pgm into your robot profile package's maps/
 
 Watch from workstation: rviz2 with Fixed Frame map, Map /map, LaserScan /scan, TF
 slam_toolbox (Jazzy) is a lifecycle node: configured, then activated here, as its own online_async_launch.py does
