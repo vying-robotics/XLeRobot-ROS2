@@ -2,7 +2,7 @@
 through Python chain the plugin is tested against (LeRobot _normalize -> xlerobot_driver -> twin_bridge),
 written to /tmp/ros2_control_reference.json.
 
-    cd <repo root> && PYTHONPATH=src/xlerobot_sim/scripts python3 src/xlerobot_hardware/test/robot/read_reference.py
+    cd <repo root> && PYTHONPATH=src/xlerobot_hardware/scripts python3 src/xlerobot_hardware/test/robot/read_reference.py
 Calibration from HF_LEROBOT_HOME / HF_HOME like LeRobot. Nothing else may hold servo buses.
 """
 import json
@@ -25,7 +25,7 @@ PORTS = {"left": "/dev/xlerobot_left", "right": "/dev/xlerobot_right"}
 home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(os.environ.get("HF_HOME", "~/.cache/huggingface"), "lerobot")
 with open(os.path.expanduser(os.path.join(home, "calibration/robots/xlerobot_2wheels/xlerobot.json"))) as f:
     calibration = json.load(f)
-with open("src/xlerobot_sim/config/twin_bridge.yaml") as f:
+with open("src/xlerobot_hardware/config/twin_bridge.yaml") as f:
     jm = yaml.safe_load(f)["twin_bridge"]["ros__parameters"]
 twin = types.SimpleNamespace(_joints=[f"{u}_{c}" for c in "LR" for u in URDF], _signs=jm["signs"],
                              _offsets=jm["offsets"], _closed=jm["gripper_closed"], _open=jm["gripper_open"])

@@ -57,7 +57,7 @@ Delays: inference 85 ms (ACT, Orin) to ~780 ms (SmolVLA, 20.7 Hz loop), served r
 
 Advantages:
 
-- **One ROS stack for robot and twin**: twin's bridge (`xlerobot_sim/scripts/twin_bridge.py`)
+- **One ROS stack for robot and twin**: twin's bridge (`xlerobot_hardware/scripts/twin_bridge.py`)
   already maps `joint_commands` and `cmd_vel` onto MuJoCo twin, so the same runner, skills, and planner run in twin by a launch argument. In sim, `xlerobot_ros` takes its camera images from twin's ROS image topics instead
   of OpenCV (new: the twin's cameras published as ROS topics)
 - Every arm command (policy, leader arms, Foxglove, planner) passes driver's limits and 15° step bound

@@ -21,11 +21,13 @@
   <exec_depend>forward_command_controller</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>xlerobot_description</exec_depend>
-  <exec_depend>xlerobot_sim</exec_depend>   <!-- controllers.yaml, twin_bridge.yaml (joint map), twin_bridge.py (driver_topics) -->
 
   <test_depend>ament_cmake_gtest</test_depend>
 

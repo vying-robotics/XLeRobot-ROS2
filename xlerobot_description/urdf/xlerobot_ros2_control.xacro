@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- ros2_control block for XLeRobot's arms and base, one switch between twin and robot, same joints and controllers
-     (xlerobot_sim/config/controllers.yaml):
+     (xlerobot_hardware/config/controllers.yaml):
        hardware:=mujoco  twin: mujoco_ros2_control drives each joint through MJCF actuator of the same name
        hardware:=real    robot: xlerobot_hardware/XLeRobotSystem on the two servo buses; per joint its bus, servo id
                          and LeRobot motor name (calibration file and twin_bridge.yaml signs / offsets give the units) -->
@@ -28,15 +28,15 @@
     <xacro:xlerobot_rc_joint hardware="${hardware}" name="Jaw_${chain}" command="position" bus="${bus}" id="6" motor="${side}_arm_gripper"/>
   </xacro:macro>
 
-  <!-- hardware: mujoco | real. mujoco: task, headless. real: ports, LeRobot calibration file, joint map (twin_bridge.yaml) -->
+  <!-- hardware: mujoco | real. mujoco: mujoco_model (scene file), headless. real: ports, LeRobot calibration file, joint map (twin_bridge.yaml) -->
   <xacro:macro name="xlerobot_ros2_control"
-               params="hardware task:=bucket_tray headless:=false port1:=/dev/xlerobot_left port2:=/dev/xlerobot_right
+               params="hardware mujoco_model:='' headless:=false port1:=/dev/xlerobot_left port2:=/dev/xlerobot_right
                        calibration_file:='' joint_map_file:=''">
     <xacro:if value="${hardware == 'mujoco'}">
       <ros2_control name="MujocoSystem" type="system">
         <hardware>
           <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
-          <param name="mujoco_model">$(find xlerobot_sim)/mjcf/scene_${task}.xml</param>
+          <param name="mujoco_model">${mujoco_model}</param>
           <param name="initial_keyframe">rest</param>
           <param name="headless">${str(headless).lower()}</param>   <!-- xacro makes it a bool: keep "false" / "true" -->
           <param name="sim_speed_factor">1.0</param>

@@ -5,7 +5,7 @@
     Run where LeRobot 0.7.0 (Jetson's) and rclpy share a Python: xlerobot-bimanual:jazzy-dev image, plus pyzmq
     (XLeRobot plugin package imports it). twin_bridge, xlerobot_driver, and plugin source on the path:
     pip install --break-system-packages pyzmq
-    PYTHONPATH=src/xlerobot_sim/scripts:<XLeRobot>/software/src/robots:src/xlerobot_driver:$PYTHONPATH \
+    PYTHONPATH=src/xlerobot_hardware/scripts:<XLeRobot>/software/src/robots:src/xlerobot_driver:$PYTHONPATH \
         python3 generate_fixture.py <calibration.json> <twin_bridge.yaml> <out.json>
 """
 import json
@@ -16,7 +16,7 @@ import types
 import yaml
 from lerobot.motors.motors_bus import Motor, MotorCalibration, MotorNormMode, SerialMotorsBus
 
-from twin_bridge import TwinBridge                      # xlerobot_sim/scripts
+from twin_bridge import TwinBridge                      # xlerobot_hardware/scripts
 from xlerobot_2wheels.xlerobot_2wheels import XLerobot2Wheels
 from xlerobot_driver.conversions import hardware_to_ros_position, ros_to_hardware_position
 

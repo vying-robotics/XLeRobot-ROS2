@@ -5,7 +5,7 @@
 
 hardware:=ros2_control: xlerobot_hardware's real_hardware.launch.py (driver_topics:=true) replaces driver:
 its twin_bridge turns joint_commands into /arms_controller/commands with the same LeRobot <-> URDF maths
-(xlerobot_sim/config/twin_bridge.yaml) and publishes driver's joint_states and base_velocity back.
+(xlerobot_hardware/config/twin_bridge.yaml) and publishes driver's joint_states and base_velocity back.
 mock_hardware:=true then only mocks the leaders (fake servo buses: port1 / port2)
 """
 

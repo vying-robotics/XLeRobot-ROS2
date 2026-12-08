@@ -10,11 +10,11 @@ Replaces xlerobot_driver (stop it first: one process per serial port).
     base   /diff_drive_controller/cmd_vel (geometry_msgs/TwistStamped); twist_in:=<topic> adds a stamper from a plain Twist
            topic (twist_mux's cmd_vel). Odometry on odom_topic, odom -> base_footprint TF unless odom_tf:=false (EKF owns it)
     state  /joint_states (URDF names, radians)
-    driver_topics:=true adds xlerobot_sim's twin_bridge (arms only): xlerobot_driver's joint_commands -> arms,
+    driver_topics:=true adds twin_bridge (scripts/, arms only): xlerobot_driver's joint_commands -> arms,
             and its joint_states (driver names and units) + base_velocity back at 30 Hz, so policy and teleop run unchanged.
             URDF-named states then move to /joint_state_broadcaster/joint_states (use_local_topics): 
                 /joint_states carries only driver's, as with driver
-Wheel geometry comes from xlerobot_sim/config/controllers.yaml (wheel_separation 0.51 m measured, wheel_radius 0.062 m);
+Wheel geometry comes from xlerobot_hardware/config/controllers.yaml (wheel_separation 0.51 m measured, wheel_radius 0.062 m);
     config/real_robot.yaml adds wheel_separation_multiplier 1.016 (effective 0.518 m from turn tests, as the driver and LeRobot)
 """
 import os
@@ -33,8 +33,8 @@ CALIBRATION = os.path.join(LEROBOT_HOME, "calibration/robots/xlerobot_2wheels/xl
 
 
 def generate_launch_description():
-    sim_share = FindPackageShare("xlerobot_sim")
-    controllers_file = PathJoinSubstitution([sim_share, "config", "controllers.yaml"])
+    hardware_share = FindPackageShare("xlerobot_hardware")
+    controllers_file = PathJoinSubstitution([hardware_share, "config", "controllers.yaml"])
     real_file = PathJoinSubstitution([FindPackageShare("xlerobot_hardware"), "config", "real_robot.yaml"])
     robot_description = ParameterValue(
         Command([
@@ -78,8 +78,8 @@ def generate_launch_description():
         Node(package="xlerobot_hardware", executable="twist_stamper.py", output="screen",
              remappings=[("cmd_vel_in", LaunchConfiguration("twist_in")), ("cmd_vel_out", "/diff_drive_controller/cmd_vel")],
              condition=IfCondition(PythonExpression(["'", LaunchConfiguration("twist_in"), "' != ''"]))),
-        Node(package="xlerobot_sim", executable="twin_bridge.py", output="screen",
-             parameters=[PathJoinSubstitution([sim_share, "config", "twin_bridge.yaml"]),
+        Node(package="xlerobot_hardware", executable="twin_bridge.py", output="screen",
+             parameters=[PathJoinSubstitution([hardware_share, "config", "twin_bridge.yaml"]),
                          {"bridge_base": False, "driver_state": True, "odom_topic": LaunchConfiguration("odom_topic"),
                           "urdf_joint_states_topic": urdf_states}],
              condition=IfCondition(driver_topics)),

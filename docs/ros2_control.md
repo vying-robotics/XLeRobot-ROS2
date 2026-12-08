@@ -1,7 +1,7 @@
 # ros2_control on the real robot
 
 `xlerobot_hardware` is a ros2_control hardware plugin for XLeRobot's Feetech servos. It lets the real robot run the twin's
-controllers (`xlerobot_sim/config/controllers.yaml`), replacing the Python `xlerobot_driver`:
+controllers (`xlerobot_hardware/config/controllers.yaml`), replacing the Python `xlerobot_driver`:
 
 - `joint_state_broadcaster`: `/joint_states` (URDF names, radians)
 - `arms_controller`: 12 arm joints, position commands on `/arms_controller/commands`
@@ -40,7 +40,7 @@ What the plugin does in each lifecycle step:
 
 The plugin never writes the servos' stored settings (gains, modes, calibration, ids).
 
-**Driver topics.** The policy (`xlerobot_ros`), skill runner and leader-arm teleop speak `xlerobot_driver`'s topics. `driver_topics:=true` (on whenever `robot.launch.py` or `leader_follower.launch.py` run with `hardware:=ros2_control`) adds `xlerobot_sim`'s `twin_bridge`: `joint_commands` → `arms_controller`, and the driver's `joint_states` (driver names and units) and `base_velocity` back at 30 Hz, so they run unchanged. The plugin's URDF-named states then move to `/joint_state_broadcaster/joint_states`: with both on `/joint_states`, the extra traffic slowed the policy's inference about 4× (pauses between action chunks ~4 s instead of ~1 s).
+**Driver topics.** The policy (`xlerobot_ros`), skill runner and leader-arm teleop speak `xlerobot_driver`'s topics. `driver_topics:=true` (on whenever `robot.launch.py` or `leader_follower.launch.py` run with `hardware:=ros2_control`) adds `twin_bridge` (`xlerobot_hardware/scripts`): `joint_commands` → `arms_controller`, and the driver's `joint_states` (driver names and units) and `base_velocity` back at 30 Hz, so they run unchanged. The plugin's URDF-named states then move to `/joint_state_broadcaster/joint_states`: with both on `/joint_states`, the extra traffic slowed the policy's inference about 4× (pauses between action chunks ~4 s instead of ~1 s).
 
 ## Software tests (no servos)
 

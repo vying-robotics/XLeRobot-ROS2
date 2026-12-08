@@ -121,7 +121,7 @@ mkdir -p ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels
 cp hardware/calibration/xlerobot.json ~/.cache/huggingface/lerobot/calibration/robots/xlerobot_2wheels/
 ```
 
-After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the head), copy the new file back here, and commit it. Then, remeasure the twin offsets (`tools/read_joints.py` → `src/xlerobot_sim/config/twin_bridge.yaml`): they're only valid for the calibration they were measured with
+After recalibrating (`lerobot-calibrate` or `tools/calibrate_head.py` for the head), copy the new file back here, and commit it. Then, remeasure the twin offsets (`tools/read_joints.py` → `src/xlerobot_hardware/config/twin_bridge.yaml`): they're only valid for the calibration they were measured with
 
 ## Base geometry (measured)
 

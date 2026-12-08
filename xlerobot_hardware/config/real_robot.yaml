@@ -1,4 +1,4 @@
-# Real-robot overrides on top of xlerobot_sim/config/controllers.yaml (twin's controllers), loaded after it
+# Real-robot overrides on top of xlerobot_hardware/config/controllers.yaml (twin's controllers), loaded after it
 diff_drive_controller:
   ros__parameters:
     # Effective wheelbase 0.518 m from turn tests (docs/hardware.md: wheels scrub when turning on the spot)

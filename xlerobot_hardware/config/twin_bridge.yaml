@@ -1,4 +1,4 @@
-# Maps the real robot's command topics onto the twin (scripts/twin_bridge.py).
+# Maps the real robot's command topics onto the twin (xlerobot_hardware/scripts/twin_bridge.py).
 twin_bridge:
   ros__parameters:
     joint_command_topic: joint_commands
