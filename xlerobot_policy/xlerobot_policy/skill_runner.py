@@ -96,7 +96,7 @@ class SkillRunner(Node):
         self.create_service(LabelRun, "skills/label_run", self.on_label, callback_group=self.cb)
 
         self.make_session = session_factory or (
-            lambda on_event, name="default": _lerobot_session(self.sessions[name]["args"], on_event))
+            lambda on_event, name="default": _lerobot_session(self.sessions[name], on_event))
         self.session_name = "default"
         self.session = self.make_session(self.on_session_event, "default")
         self.publish_status()
@@ -353,9 +353,10 @@ class SkillRunner(Node):
         self.session.close()
 
 
-def _lerobot_session(args: list[str], on_event):
+def _lerobot_session(spec: dict, on_event):
+    """spec: a skills-file session ({policy, args, encode_after_run (default true: video encoded after each run)})."""
     from xlerobot_policy.session import LeRobotSession
-    return LeRobotSession(args, on_event)
+    return LeRobotSession(spec["args"], on_event, encode_after_run=spec.get("encode_after_run", True))
 
 
 def main(args: list[str] | None = None) -> None:

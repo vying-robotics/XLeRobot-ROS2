@@ -79,8 +79,9 @@ Demo recording with leader arms (`record_real.sh`) still opens buses directly; i
 
 ## Data Flywheel: recording every run
 
-Runner uses `sentry` strategy with `--interactive` semantics: restartable, and each run segment (one skill run) saves as its own episode. Frames carry task text actually sent to the policy. Per policy session one dataset,
-e.g. `local/flywheel_smolvla_butler_v1_<date>`
+Runner uses `sentry` strategy with `--interactive` semantics: restartable, and each run segment saves as its own episode. Sentry forces streaming encoding (video encoded inside control loop); runner turns it back off (session option `encode_after_run`, default true): frames are written as images by background threads during run and the video is encoded when the run's episode is saved, after arms are back at rest, as `rollout_real.sh` records.
+
+Streaming encoding of 3 cameras had held the loop at ~19 Hz (down to 10) on Orin and starved local RTC. Frames carry task text actually sent to policy. Per policy session one dataset, e.g. `local/flywheel_smolvla_butler_v1_<date>`
 
 Runner adds a sidecar `runs.csv` per dataset, one row per run (refusals, timeouts and cancels included): time, skill, task text, outcome (succeeded / timeout / canceled / refused / failed), `outcome_source` (`auto`: stillness + VLM check; `human`: set after a video check), duration, episode index, detail (VLM answer, refusal reason or error). It stays the source of truth
 

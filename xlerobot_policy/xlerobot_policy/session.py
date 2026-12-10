@@ -51,10 +51,26 @@ def parse_rollout_config(args: list[str]):
         sys.argv = saved
 
 
+def encode_after_runs(cfg) -> bool:
+    """Record frames as images during a run and encode video when the run's episode is saved; True if changed.
+
+    LeRobot's sentry strategy forces streaming encoding (video encoded inside control loop) so its saves stay
+    near-instant. In the runner that cost the loop: ~19 Hz and down to 10 with 3 cameras on Orin, and local RTC
+    starved. Without it, image-writer threads save frames as the run goes and video is encoded when
+    sentry saves the run's episode: when the run ends (episodes rotate only after ~29 min of video), as
+    rollout_real.sh records at 29 Hz.
+    """
+    dataset = getattr(cfg, "dataset", None)
+    if dataset is None or not dataset.streaming_encoding:
+        return False
+    dataset.streaming_encoding = False
+    return True
+
+
 class LeRobotSession:
     """Builds the rollout context once (robot connected, policy loaded or server connected), then runs segments."""
 
-    def __init__(self, args: list[str], on_event: EventCallback):
+    def __init__(self, args: list[str], on_event: EventCallback, encode_after_run: bool = True):
         from lerobot.rollout import (
             build_rollout_context,
             create_strategy,
@@ -64,6 +80,8 @@ class LeRobotSession:
 
         self._on_event = on_event
         self.cfg = parse_rollout_config(args)
+        if encode_after_run:
+            encode_after_runs(self.cfg)
         self._parent = threading.Event()
         self.ctx = build_rollout_context(self.cfg, LinkedEvent(self._parent))
         self.strategy = create_strategy(self.cfg.strategy)
