@@ -18,7 +18,7 @@ source install/setup.bash
 
 | Launch | Starts |
 | --- | --- |
-| `lidar.launch.py` | RPLIDAR on `/dev/rplidar` at 256000 baud via Slamtec's `sllidar_ros2`, Sensitivity mode → `/scan` (frame `lidar_link`, 10 Hz, 1800 beams). `filter:=true` adds `/scan_filtered` with the robot masked (`config/lidar_filter.yaml`) |
+| `lidar.launch.py` | RPLIDAR on `/dev/rplidar` at 256000 baud via Slamtec's `sllidar_ros2`, Sensitivity mode → `/scan` (frame `lidar_link`, 10 Hz, 1800 beams). Also `/scan_filtered` (robot's own cart masked; default `filter:=true`) with robot masked (`config/lidar_filter.yaml`) |
 | `zed.launch.py` | Both ZEDs by serial number: `zed_front` (4 mm, 53676806) and `zed_rear` (2.2 mm, 56608510, starts 10 s later). `front:=false` / `rear:=false` start one. Their own tracking and TF are off (`config/zed_override.yaml`); images and depth are published at 960 × 600 |
 | `robot.launch.py` | URDF (robot_state_publisher), xlerobot_driver and twist_mux (`hardware:=ros2_control`: the ros2_control plugin, docs/ros2_control.md), wheel odometry (`odom` → `base_footprint`); the sensor mounts are in the URDF (`xlerobot_description`, measured poses and notes there). Arms aren't commanded. `mock_hardware:=true` runs without hardware |
 | `mapping.launch.py` | `robot.launch.py` + `lidar.launch.py` + slam_toolbox (online async, `config/slam_toolbox.yaml`). Maps from `/scan_filtered` (robot masked) by default; `filter:=false` uses the raw `/scan` |
@@ -62,15 +62,17 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 
 | Direction of travel | Slow to 30 % | Stop |
 | --- | --- | --- |
-| Forward | obstacle within 0.6 m of front | within 0.25 m |
-| Backward | within 0.6 m of back | within 0.25 m |
-| Turning in place | not guarded (back corners sweep a 0.41 m radius: needs a ring zone, later) | |
+| Forward | obstacle within 0.6 m of front caster bar | within 0.25 m, robot's own width |
+| Backward | within 0.6 m of back caster bar | within 0.25 m, robot's own width |
+| Turning in place | | anything within 0.44 m of turning centre (back corners sweep 0.425 m) |
 
-- **Zones cover only direction of travel,** 2-7 cm wider than base on each side, so doorways stay passable.
-- **Lidar must run** (`lidar.launch.py`) whenever base is driven: with no `/scan` for 1 s, base stops.
-  Bench tests without the lidar: `safety:=false`.
+- **Zones cover only direction of travel:** stop zone as wide as robot (58 cm), slow zone 7 cm wider a side, so a 66 cm doorway slows robot but lets it through.
+- **Lidar must run** (`lidar.launch.py`, mask on by default) whenever base is driven: monitor reads `/scan_filtered` (robot's own cart masked, needed because turning circle covers body); with none for 1 s, base stops.
+- **Low obstacles:** scan plane is 26 cm up; behind robot only things above ~30 cm were seen. Bench tests without the lidar: `safety:=false`.
 - **Docking exception:** docking's final approach drives up to workbench. `nav_skills.py` switches the monitor off (`/collision_monitor/toggle`) once docking reaches staging pose, and back on when docking ends or on Stop. The drive to staging pose and undocking stay guarded. Docking started outside `nav_skills.py` stays guarded, so it stops short of workbench.
-- **Zones in Foxglove:** `/collision_monitor/stop_zone`, `/collision_monitor/slow_zone`. State:
+- **Zones in Foxglove:** `/collision_monitor/stop_zone` (orange), `/collision_monitor/slow_zone` (yellow), shown with
+  footprint in map panel of `xlerobot_ui/config/foxglove_layout.json`: turning circle while standing or turning,
+  boxes ahead or behind while driving (slow zone's turning entry is a dummy square 9 m away). State:
   `/collision_monitor_state`.
 - **Check without hardware** (fake scans, all cases incl. docking): with `robot.launch.py mock_hardware:=true` and `nav_skills.py` running, `python3 test/safety_check.py`
 

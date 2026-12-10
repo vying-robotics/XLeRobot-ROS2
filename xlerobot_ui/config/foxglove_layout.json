@@ -52,6 +52,16 @@
         },
         "/ui/heading": {
           "visible": true
+        },
+        "/collision_monitor/stop_zone": {
+          "visible": true,
+          "color": "#ff9100ff",
+          "lineWidth": 0.02
+        },
+        "/collision_monitor/slow_zone": {
+          "visible": true,
+          "color": "#ffd600cc",
+          "lineWidth": 0.02
         }
       },
       "layers": {

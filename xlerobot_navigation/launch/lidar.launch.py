@@ -9,10 +9,12 @@ Sensitivity mode with angle_compensate: 1800 beams per scan, constant count, ~74
 The apt rplidar_ros 2.1.0 crashed in Sensitivity mode ("malloc(): invalid size")
     and gave only 360 beams in Standard mode
 
-Optional cart-leg mask: filter:=true publishes /scan_filtered
+Cart-leg mask on by default: /scan_filtered as well,
+    which collision monitor, AMCL and Nav2's costmaps read (needs robot.launch.py's TF);
+    filter:=false publishes /scan only
 
     ros2 launch xlerobot_navigation lidar.launch.py
-    ros2 launch xlerobot_navigation lidar.launch.py filter:=true
+    ros2 launch xlerobot_navigation lidar.launch.py filter:=false
 """
 from pathlib import Path
 
@@ -29,7 +31,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("serial_port", default_value="/dev/rplidar"),
         DeclareLaunchArgument("frame_id", default_value="lidar_link"),
-        DeclareLaunchArgument("filter", default_value="false",
+        DeclareLaunchArgument("filter", default_value="true",
                               description="publish /scan_filtered with the cart masked"),
         Node(
             package="sllidar_ros2",

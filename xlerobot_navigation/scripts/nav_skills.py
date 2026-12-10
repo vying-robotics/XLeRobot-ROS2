@@ -61,7 +61,9 @@ class NavSkills(Node):
         self.cancels = {name: self.create_client(CancelGoal, f"{name}/_action/cancel_goal", callback_group=cb)
                         for name in MOTION_ACTIONS}
         self.pose_std = None  # AMCL position std (m), from /amcl_pose
-        self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_amcl_pose, 10, callback_group=cb)
+        self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_amcl_pose,         # AMCL latches it:
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),  #  a restart gets it
+                                 callback_group=cb)
         self.busy = None  # label of the running skill
         self.stop_timer = None
         self.status_pub = self.create_publisher(String, "skills/status",

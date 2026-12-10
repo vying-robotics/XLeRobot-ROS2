@@ -8,6 +8,8 @@ ekf_filter_node:
     frequency: 30.0
     two_d_mode: true
     publish_tf: true
+    transform_time_offset: 0.05     # odom -> base_footprint stamped 50 ms ahead (> one 33 ms cycle):
+                                    #   docking asks TF for "now" and aborted undocks 20-28 ms ahead of newest transform
     map_frame: map
     odom_frame: odom
     base_link_frame: base_footprint

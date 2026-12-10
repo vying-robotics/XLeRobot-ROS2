@@ -50,8 +50,9 @@ class SkillRunner(Node):
         super().__init__("skill_runner", **node_kwargs)
         self.declare_parameter("skills_file", "")
         self.declare_parameter("check_docked", True)            # false: skip the docked precondition (bench tests)
-        self.declare_parameter("dock_xy", [-0.318, -0.013])     # docked base_footprint in map
-                                                                #   (xlerobot_navigation places.yaml)
+        self.declare_parameter("dock_xy", [0.0, 0.0])           # docked base_footprint in map: map's origin
+                                                                #   when mapping starts docked (robot profile's
+                                                                #   places.yaml dock_xy; pass it if yours differs)
         self.declare_parameter("docked_tolerance", 0.05)
         self.declare_parameter("runs_file", "")                  # default: runs.csv in recorded dataset,
                                                                  #   else ~/xlerobot_runs

@@ -6,7 +6,7 @@ Run it while these are up (as in Jazzy dev container):
     ros2 run xlerobot_navigation nav_skills.py                             # for docking case
     python3 test/safety_check.py
 It publishes:
-    a fake /scan in base_footprint, with obstacle points where each case wants them;
+    a fake /scan_filtered (monitor's source) in base_footprint, with obstacle points where each case wants them;
     teleop on cmd_vel_ui (twist_mux);
     a fake dock_robot action server for docking case.
 It reads the monitor's output on cmd_vel. Prints PASS / FAIL per case; exit code 1 if any case fails.
@@ -38,7 +38,7 @@ class SafetyCheck(Node):
         self.scanning = True
         self.cmd = Twist()
         self.out: list[tuple[float, float, float]] = []   # (time, linear.x, angular.z) on cmd_vel
-        self.scan_pub = self.create_publisher(LaserScan, "/scan", 10)
+        self.scan_pub = self.create_publisher(LaserScan, "/scan_filtered", 10)
         self.cmd_pub = self.create_publisher(Twist, "cmd_vel_ui", 10)
         self.create_subscription(Twist, "cmd_vel", self.on_out, 10, callback_group=cb)
         self.create_timer(0.1, self.tick, callback_group=cb)
@@ -119,9 +119,16 @@ def main():
     case("obstacle ahead, reversing", [(0.25, 0.0)], -0.2, expect=(-0.2, 0.0))
     case("obstacle 0.4 m behind, reversing (stop zone)", [(-0.42, 0.0)], -0.2, expect=(0.0, 0.0))
     case("obstacle behind, forward", [(-0.42, 0.0)], 0.2, expect=(0.2, 0.0))
-    case("turning in place, obstacle ahead", [(0.25, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
+    case("turning in place, obstacle 0.25 m ahead (inside the 0.44 m circle)", [(0.25, 0.0)], 0.0, 0.5,
+         expect=(0.0, 0.0))
+    case("turning in place, obstacle near a back corner", [(-0.30, 0.25)], 0.0, 0.5, expect=(0.0, 0.0))
+    case("turning in place, obstacle 0.55 m away", [(0.55, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
     posts = [(x / 10, s * 0.40) for x in range(2, 10) for s in (1, -1)]
     case("doorway posts at y +-0.40", posts, 0.2, expect=(0.2, 0.0))
+    posts = [(x / 10, s * 0.33) for x in range(2, 10) for s in (1, -1)]
+    case("66 cm doorway (posts at y +-0.33): slowed, not stopped", posts, 0.2, expect=(0.06, 0.0))
+    posts = [(x / 10, s * 0.26) for x in range(2, 10) for s in (1, -1)]
+    case("gap narrower than robot (posts at y +-0.26): stopped", posts, 0.2, expect=(0.0, 0.0))
 
     if node.toggle.wait_for_service(timeout_sec=3.0):
         node.toggle.call_async(Toggle.Request(enable=False))
