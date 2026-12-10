@@ -2,6 +2,8 @@
 #   ros2 run xlerobot_policy skill_runner --ros-args -p skills_file:=<skills.yaml>
 #   session: one policy, kept warm; flags as for lerobot-rollout. Skills switch by task text (one the policy was trained on)
 #   skills: name -> task text, timeout, done check (VLM question, needs --planner.* in session args)
+#   sessions (optional): more policies by name, same keys as session; a skill with `session: <name>` runs on that one
+#     (one session open at a time: runner switches when a skill needs another policy, ~15-30 s on an Orin)
 skill_runner:
   session:
     policy: my_policy
@@ -16,6 +18,10 @@ skill_runner:
       - --dataset.push_to_hub=false
       - --interactive=true
       - --fps=30
+  # sessions:
+  #   other_policy:
+  #     policy: my_other_policy
+  #     args: [...]               # as session's, with its own --policy.path and --dataset.repo_id
   defaults:
     timeout_s: 60.0
     min_run_s: 5.0          # ignore stillness before this (reach starts slowly)
@@ -29,3 +35,4 @@ skill_runner:
     pick_cube:
       task: Pick up the cube
       done_check: Is the cube in the gripper? Answer yes or no.
+      # session: other_policy   # run on another policy (default: session)

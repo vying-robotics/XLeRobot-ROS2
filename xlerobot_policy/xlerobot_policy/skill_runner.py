@@ -9,6 +9,10 @@
     /skills/run_status  xlerobot_interfaces/msg/SkillRun      latched status (text also on /skills/status)
 
 One policy session (session.py: LeRobot rollout on xlerobot_ros robot) stays warm, a skill is a task text for it.
+More policies: skills file's `sessions:` adds named sessions, and a skill with `session: <name>` runs on that one.
+    Only one session is open at a time (it owns the cameras): runner switches when a skill needs another policy,
+    closing the open one (its recording is finalized) and starting the other (~15-30 s on the Orin); the next run
+    stays on whichever is open.
 Run cycle: preconditions -> start -> done (arms back near start pose and still, then skill's VLM question if set),
     stalled (still for stall_s away from rest: hovering after a missed grasp), timeout or cancel
     -> arms back to rest (reset) -> result, one row per run in runs.csv
@@ -59,6 +63,10 @@ class SkillRunner(Node):
         spec = yaml.safe_load(Path(self.get_parameter("skills_file").value).read_text())["skill_runner"]
         self.defaults = {**DEFAULTS, **spec.get("defaults", {})}
         self.skills: dict[str, dict] = {name: {**self.defaults, **s} for name, s in spec["skills"].items()}
+        self.sessions = {"default": spec["session"], **(spec.get("sessions") or {})}   # name -> {policy, args}
+        unknown = {s["session"] for s in self.skills.values() if s.get("session", "default") not in self.sessions}
+        if unknown:
+            raise ValueError(f"skills name sessions not in the skills file: {', '.join(sorted(unknown))}")
 
         self.cb = ReentrantCallbackGroup()
         self.busy = threading.Lock()
@@ -87,8 +95,10 @@ class SkillRunner(Node):
         self.create_service(Trigger, "skills/stop_skill", self.on_stop, callback_group=self.cb)
         self.create_service(LabelRun, "skills/label_run", self.on_label, callback_group=self.cb)
 
-        factory = session_factory or (lambda on_event: _lerobot_session(spec["session"]["args"], on_event))
-        self.session = factory(self.on_session_event)
+        self.make_session = session_factory or (
+            lambda on_event, name="default": _lerobot_session(self.sessions[name]["args"], on_event))
+        self.session_name = "default"
+        self.session = self.make_session(self.on_session_event, "default")
         self.publish_status()
         self.get_logger().info(f"skills: {', '.join(self.skills)}")
 
@@ -210,6 +220,14 @@ class SkillRunner(Node):
 
         task = goal.task or skill["task"]
         timeout = goal.timeout_s or skill["timeout_s"]
+        needed = skill.get("session", "default")
+        if needed != self.session_name:
+            self.set_phase("switching", goal_handle)
+            error = self.switch_session(needed)
+            if error:
+                result.outcome, result.detail = "failed", error
+                return result
+            self.started = time.monotonic()   # the run's clock starts once its policy is up
         self.set_phase("running", goal_handle)
         if not self.session.start(task):
             result.outcome, result.detail = "failed", f"session refused task '{task}'"
@@ -248,6 +266,24 @@ class SkillRunner(Node):
         result.duration_s = time.monotonic() - self.started
         result.episode = self.session.episodes_recorded() - 1 if goal.record else -1
         return result
+
+    def switch_session(self, name: str) -> str:
+        """Close open policy session and start the named one; "" or why it didn't start (previous reopened)."""
+        previous, start = self.session_name, time.monotonic()
+        self.publish_status(f"switching policy: {self.sessions[previous].get('policy', previous)} -> "
+                            f"{self.sessions[name].get('policy', name)}")
+        self.session.close()
+
+        try:
+            self.session = self.make_session(self.on_session_event, name)
+        except Exception as e:  # noqa: BLE001 - policy or cameras didn't come up: go back to the previous session
+            self.get_logger().error(f"session {name} didn't start: {e}")
+            self.session = self.make_session(self.on_session_event, previous)
+            return f"policy session '{name}' didn't start: {e}"
+
+        self.session_name = name
+        self.get_logger().info(f"switched to session {name} in {time.monotonic() - start:.1f} s")
+        return ""
 
     def refusal(self, goal, skill) -> str:
         if skill is None:

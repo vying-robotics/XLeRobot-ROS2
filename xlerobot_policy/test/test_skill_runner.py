@@ -20,6 +20,8 @@ from xlerobot_policy.skill_runner import SkillRunner
 SKILLS = """
 skill_runner:
   session: {args: []}
+  sessions:
+    tidy: {policy: tidy_v2, args: []}
   defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, rest_deg: 3.0, stall_s: 1.5, answer_timeout_s: 2.0,
       reset_timeout_s: 2.0}
   skills:
@@ -27,6 +29,7 @@ skill_runner:
     no_check: {task: Put the spoon in the cup, timeout_s: 5.0}
     slow: {task: Never settles, timeout_s: 1.5}
     stuck: {task: Gets stuck, timeout_s: 6.0}
+    tidy_eraser: {task: Put the eraser in the cup, timeout_s: 5.0, session: tidy}
 """
 
 
@@ -36,8 +39,8 @@ class FakeSession:
     "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
     """
 
-    def __init__(self, node, on_event):
-        self.on_event, self.answers, self.tasks = on_event, [], []
+    def __init__(self, node, on_event, name="default"):
+        self.on_event, self.answers, self.tasks, self.name, self.closed = on_event, [], [], name, False
         self.pub = node.create_publisher(JointState, "joint_commands", 10)
         self.moving = threading.Event()
         self.move_s = 1.0
@@ -80,7 +83,7 @@ class FakeSession:
         return -1
 
     def close(self):
-        pass
+        self.closed = True
 
 
 class SkillRunnerTests(unittest.TestCase):
@@ -93,8 +96,14 @@ class SkillRunnerTests(unittest.TestCase):
             Parameter("mock_hardware", value=True), Parameter("write_joints_on_arrival", value=True),
             Parameter("state_publish_rate", value=30.0)])
         cls.helper = rclpy.create_node("test_helper")
+        cls.fakes = {}
+
+        def make_session(on_event, name="default"):   # one fake per session name, reopened on a switch back
+            cls.fakes.setdefault(name, FakeSession(cls.helper, on_event, name)).closed = False
+            return cls.fakes[name]
+
         cls.runner = SkillRunner(
-            session_factory=lambda on_event: FakeSession(cls.helper, on_event),
+            session_factory=make_session,
             parameter_overrides=[Parameter("skills_file", value=str(cls.tmp / "skills.yaml")),
                                  Parameter("check_docked", value=False),
                                  Parameter("runs_file", value=str(cls.tmp / "runs.csv"))])
@@ -241,6 +250,24 @@ class SkillRunnerTests(unittest.TestCase):
         while not future.done():
             time.sleep(0.01)
         self.assertFalse(future.result().success)
+
+    def test_switches_policy_session_per_skill(self):
+        r = self.run_skill("tidy_eraser")
+        self.assertEqual((r.outcome, self.runner.session_name), ("succeeded", "tidy"))
+        self.assertTrue(self.fakes["default"].closed)
+        self.assertEqual(self.fakes["tidy"].tasks[-1], "Put the eraser in the cup")
+
+        r = self.run_skill("no_check")                  # back to default session's policy
+        self.assertEqual((r.outcome, self.runner.session_name), ("succeeded", "default"))
+        self.assertTrue(self.fakes["tidy"].closed)
+        self.assertFalse(self.fakes["default"].closed)
+
+    def test_unknown_session_rejected(self):
+        bad = self.tmp / "bad_skills.yaml"
+        bad.write_text(SKILLS.replace("session: tidy}", "session: nope}"))
+        with self.assertRaisesRegex(ValueError, "nope"):
+            SkillRunner(session_factory=lambda on_event, name="default": None,     # raises before any service
+                        parameter_overrides=[Parameter("skills_file", value=str(bad))])
 
     def test_zz_runs_logged(self):   # runs last (unittest sorts by name)
         with open(self.tmp / "runs.csv") as f:

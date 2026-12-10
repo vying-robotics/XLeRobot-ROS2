@@ -32,6 +32,15 @@ A run segment ends with a hold; `reset()` drives arms back to the pose captured 
 
 Runner is a ROS 2 node embedding a `RolloutController`; rclpy and LeRobot share one Python on Jetson.
 
+## More than one policy
+
+A skills file can name more sessions under `sessions:` (same keys as `session:`), and a skill with `session: <name>` runs on that policy; the rest use `session:`. Only one session is open at a time, because it owns the USB cameras: when a skill needs another policy, the runner closes the open session (its recording is finalized) and starts the other one, then stays on it.
+
+Status says `switching policy: <a> -> <b>`, RunSkill feedback phase is `switching`, and the skill's timeout starts once new policy is up. A switch costs about a policy load plus camera connect (runner start-up is 17-32 s on Orin). If new session doesn't start, the previous one is reopened and the run fails with error. Each session records its own flywheel dataset; a switch back starts a new one.
+
+LeRobot keeps one policy per rollout context and caches its inference engine at setup (control loop and controller),
+so swapping policies inside one session isn't supported.
+
 ## Bus ownership
 
 LeRobot talks to hardware through a `Robot` class (`connect`, `get_observation`, `send_action`, `disconnect`). The `xlerobot_2wheels` plugin implements it on the serial buses.
