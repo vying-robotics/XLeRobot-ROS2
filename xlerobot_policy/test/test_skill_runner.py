@@ -265,6 +265,66 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertEqual((last["outcome"], last["outcome_source"]), ("failed", "human"))
         self.assertIn("runner: canceled", last["detail"])
 
+    def test_plan_pairs_alternate(self):
+        """Plan pairs: warm-up per skill, then every layout once per skill, first skill alternating per layout."""
+        from xlerobot_policy.skill_trials import expand_plan
+
+        plan = expand_plan({"layouts": {"L1": "a", "L2": "b", "L3": "c"},
+                            "pairs": {"skills": ["A", "B"], "layouts": ["L1", "L2", "L3"], "warmup": "L1"}})
+        self.assertEqual([(t["skill"], t["layout"], t["kind"]) for t in plan["trials"]],
+                         [("A", "L1", "warmup"), ("B", "L1", "warmup"), ("A", "L1", "score"), ("B", "L1", "score"),
+                          ("B", "L2", "score"), ("A", "L2", "score"), ("A", "L3", "score"), ("B", "L3", "score")])
+        with self.assertRaisesRegex(ValueError, "not in layouts"):
+            expand_plan({"layouts": {"L1": "a"}, "trials": [{"skill": "A", "layout": "L9"}]})
+        with self.assertRaisesRegex(ValueError, "no trials"):
+            expand_plan({"layouts": {"L1": "a"}})
+
+    def test_trials_plan_blind(self):
+        """Plan mode: blind prompts, warm-ups labelled discarded, discard redone, tags, and notes in scores file."""
+        from xlerobot_policy.skill_trials import expand_plan, PlanTrials
+
+        plan = expand_plan({"name": "ab", "blind": True, "layouts": {"L1": "spoon left", "L2": "spoon right"},
+                            "pairs": {"skills": ["no_check", "place_bucket"], "layouts": ["L1", "L2"],
+                                      "warmup": "L1"}})
+        keys = iter(["\n", "\n",               # two warm-ups: start only
+                     "\n", "s", "\n", "d",     # trial 3 succeeds; trial 4 discarded ...
+                     "\n", "f",               # ... and redone: fails
+                     "\n", "f", "\n", "s"])    # trials 5, 6
+        lines = iter(["", "",                  # trial 3: no tags, no note
+                      "layout wrong",          # trial 4 discard: note only
+                      "off_target", "",        # trial 4 redo
+                      "no_grasp wrong_arm", "slow start", "", ""])
+        shown = []
+        scores, cmd_dir = self.tmp / "trials_ab.csv", self.tmp / "cmd"
+        trials = PlanTrials(self.helper, plan, scores, log_dir=cmd_dir,
+                            key=lambda timeout: None if timeout == 0.0 else next(keys),
+                            line=lambda prompt: next(lines), out=shown.append)
+        counts = trials.run()
+        self.assertEqual(counts[("no_check", "succeeded")] + counts[("place_bucket", "succeeded")], 2)
+        self.assertEqual(counts[("place_bucket", "discarded")] + counts[("no_check", "discarded")], 1)
+
+        before_summary = "\n".join(shown[:next(i for i, x in enumerate(shown) if x.startswith("\nResults"))])
+        self.assertNotIn("no_check", before_summary)          # blind
+        self.assertNotIn("place_bucket", before_summary)
+        self.assertIn("layout L2: spoon right", before_summary)
+
+        with open(scores) as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual([(r["trial"], r["kind"], r["verdict"]) for r in rows],
+                         [("1", "warmup", "discarded"), ("2", "warmup", "discarded"), ("3", "score", "succeeded"),
+                          ("4", "score", "discarded"), ("4", "score", "failed"), ("5", "score", "failed"),
+                          ("6", "score", "succeeded")])
+        self.assertEqual((rows[4]["tags"], rows[5]["tags"], rows[5]["note"]),
+                         ("off_target", "no_grasp wrong_arm", "slow start"))
+        self.assertTrue(all(Path(r["commands_file"]).stat().st_size > 0 for r in rows))
+        self.assertTrue(rows[4]["commands_file"].endswith("ab_04_redo1_cmd.txt"))
+
+        with open(self.tmp / "runs.csv") as f:
+            last = list(csv.DictReader(f))[-7:]
+        self.assertEqual((last[0]["outcome"], last[0]["outcome_source"]), ("discarded", "human"))   # warm-up
+        self.assertTrue(last[0]["detail"].startswith("warm-up"))
+        self.assertTrue(last[5]["detail"].startswith("tags: no_grasp wrong_arm; slow start"))
+
     def test_label_rejects_unknown_outcome(self):
         from xlerobot_interfaces.srv import LabelRun
 

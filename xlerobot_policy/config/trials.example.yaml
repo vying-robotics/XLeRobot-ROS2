@@ -1,0 +1,20 @@
+# Trial plan for skill_trials plan mode (ros2 run xlerobot_policy skill_trials --plan <this file>)
+#   Blind A/B of two policies on the same layouts: skills white_eraser_a / _b run the same task on two policy
+#   sessions (skills file `sessions:`). Every layout runs once per skill, the first skill alternating per layout;
+#   one unscored warm-up per skill first. Scores: ~/xlerobot_runs/trials_<name>.csv (--scores to change).
+#   --log-commands <folder> keeps each run's /joint_commands for smoothness numbers; --from <n> resumes.
+name: tidy_ab_example
+blind: true                     # prompts show the layout, not the skill; the scores file and summary name it
+layouts:                        # what to place before each trial (shown at the prompt)
+  L1: white eraser at left zone mark 1, long side toward the robot; cup at its mark
+  L2: white eraser at left zone mark 2, turned 45 deg; cup at its mark
+  L3: white eraser at right zone mark 1, long side toward the robot; cup at its mark
+pairs:
+  skills: [white_eraser_a, white_eraser_b]
+  layouts: [L1, L2, L3]
+  warmup: L1
+# Or an explicit order instead of (or before) pairs:
+# trials:
+#   - {skill: white_eraser_a, layout: L1}
+#   - {skill: pink_eraser_a, layout: L3, task: Put the pink eraser in the cup}
+#   - {skill: white_eraser_b, layout: L1, kind: warmup}

@@ -91,6 +91,10 @@ The flywheel harvest (filtered behaviour cloning) keeps episodes ending in succe
 
 Tools:
 - `skill_trials` (trial loop, s / f / d verdict keys, Enter skips. Note as position, orientation, arm, misc)
+  - plan mode (`--plan trials.yaml`, example `config/trials.example.yaml`):
+    layouts shown per trial, several skills,
+    blind A/B (pairs generated with alternating order, warm-ups labelled discarded),
+    verdict + behaviour tags + note, a discard reruns the trial, scores CSV per plan, `--from` resumes, `--log-commands` keeps each run's `/joint_commands`
 - `training/review_runs.py` (bulk review in FiftyOne; notes become side / orientation / arm fields and failure-mode tags)
 - `training/harvest_runs.py` (labels in, verified successes kept, merged)
 
