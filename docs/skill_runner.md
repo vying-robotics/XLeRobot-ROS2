@@ -134,19 +134,15 @@ builtin_interfaces/Time stamp
 
 Server behaviour (`xlerobot_policy/skill_runner`):
 
-- **One goal at a time:** a new goal while one runs is rejected (`refused: busy`); planner sequences, runner
-  doesn't queue
-- **Refusals before motion:** unknown skill, task not in policy's training tasks (LeRobot reads them from
-  checkpoint), not docked when skill requires it, safety paused, driver disabled
+- **One goal at a time:** a new goal while one runs is rejected (`refused: busy`); planner sequences, runner doesn't queue
+- **Refusals before motion:** unknown skill, task not in policy's training tasks, not docked when skill requires it, safety paused, driver disabled
 - **Cancel** (planner, `/skills/stop`, Foxglove): `reset()` → arms to rest → `canceled`
-- **Done:** every arm joint back within 5° of run's start (rest) pose and moving < 3° over 2 s, after first
-  5 s (demos end at rest; policy keeps correcting by 1-3 degrees, so first rule of < 1° stillness rarely fired),
-  confirmed by skill's VLM question when set, or a yes on periodic VLM check (~every 5 s, robot keeps acting); then `reset()`
-- **Stalled:** moving < 3° for 8 s while away from rest (a real hang): `reset()` → `stalled`
+- **Done:** arms first moved more than 15° from run's start (rest) pose (`moved_deg`), then every arm joint back within 5° of rest pose and moving < 3° over 2 s, after first 5 s, confirmed by skill's VLM question when set, or a yes on periodic VLM check (~every 5 s, robot keeps acting); then `reset()`
+- **Stalled:** moving < 3° for 8 s while away from rest (hang), or arms never moved 15° within 15 s (`start_s`; detail "arms never left rest"): `reset()` → `stalled`. Without the moved rule, a policy slow to start counted as done at 5 s.
+- **Arms home before save:** `reset()` pauses policy, then LeRobot saves episode (~20-40 s with encoding after run) before its return move. When an arm ends away from rest (timeout, stall, cancel), runner glides arm joints to the run's start pose over 3 s (`glide_s`) on `joint_commands` right after `reset()`; grippers keep their position, and LeRobot's return move then has nothing left to do
 - **Timeout:** `reset()` → `timeout`
 - Rules and thresholds: rest rule fires earlier than stillness rule for most bimanual bucket placements. Tidy failures never return to rest and don't hover either: policy keeps searching (6-50° per 8 s), so stalled rarely fires and 55 s timeout (longest tidy demo) ends them
-- **Foxglove** can't call actions (see `nav_skills.py`): `/skills/run_<skill>` Trigger services send the goal
-  internally; results also go to `/skills/status` like navigation's
+- **Foxglove** can't call actions (see `nav_skills.py`): `/skills/run_<skill>` Trigger services send goal internally; results also go to `/skills/status` like navigation's
 
 Client side (the planner, planned):
 
@@ -160,7 +156,5 @@ send RunSkill goals
 
 ## Safety hooks
 
-- `/skills/stop`, Foxglove and planner's stop all end in `reset()`. Driver's `enable` false also
-  freezes arms whatever the runner does
-- Safety layer 2 (person or animal near arms): `/safety/pause` makes runner end the segment (arms hold
-  in place, no `reset()` motion toward a person) and resumes with `start()` once clear
+- `/skills/stop`, Foxglove and planner's stop all end in `reset()`. Driver's `enable` false also freezes arms whatever the runner does
+- Safety layer 2 (person or animal near arms): `/safety/pause` makes runner end the segment (arms hold in place, no `reset()` motion toward a person) and resumes with `start()` once clear

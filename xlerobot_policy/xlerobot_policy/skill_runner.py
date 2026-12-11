@@ -13,9 +13,11 @@ More policies: skills file's `sessions:` adds named sessions, and a skill with `
     Only one session is open at a time (it owns the cameras): runner switches when a skill needs another policy,
     closing the open one (its recording is finalized) and starting the other (~15-30 s on the Orin); the next run
     stays on whichever is open.
-Run cycle: preconditions -> start -> done (arms back near start pose and still, then skill's VLM question if set),
-    stalled (still for stall_s away from rest: hovering after a missed grasp), timeout or cancel
-    -> arms back to rest (reset) -> result, one row per run in runs.csv
+Run cycle: preconditions -> start -> done (arms moved more than moved_deg, then back near start pose and still,
+    then skill's VLM question if set), stalled (still for stall_s away from rest: hovering after a missed grasp; or
+    arms never moved moved_deg within start_s), timeout or cancel
+    -> arms back to rest (reset; runner glides them home first, as LeRobot saves episode before its return move)
+    -> result, one row per run in runs.csv
 
 runs.csv: outcome_source is auto (runner's verdict).
     Set it to human after checking a run's video (flywheel harvest) or label live with skill_trials (label_run service).
@@ -43,7 +45,8 @@ from xlerobot_interfaces.srv import LabelRun
 import yaml
 
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
-            "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True}
+            "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True,
+            "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0}
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
                                                                                                         #   excluded
@@ -83,6 +86,7 @@ class SkillRunner(Node):
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.status_pub = self.create_publisher(SkillRun, "skills/run_status", latched)
         self.text_pub = self.create_publisher(String, "skills/status", latched)
+        self.command_pub = self.create_publisher(JointState, "joint_commands", 10)   # glide home before save
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data,
                                  callback_group=self.cb)
         self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_amcl_pose, 10, callback_group=self.cb)
@@ -235,10 +239,12 @@ class SkillRunner(Node):
 
         outcome, detail, last_answer = "", "", ""
         rest = list(self.still[-1][1]) if self.still else None   # runs start at rest (previous run's reset)
+        moved = False   # arms got moved_deg away from rest: only then can settling back count as done
         while not outcome:
             time.sleep(0.1)
             if rest is None and self.still:   # no joint state before the start: first one after it (arms still at rest)
                 rest = list(self.still[0][1])
+            moved = moved or (rest is not None and bool(self.still) and self.off_rest(rest) >= skill["moved_deg"])
             elapsed = time.monotonic() - self.started
             if goal_handle.is_cancel_requested or self.stop_requested.is_set():
                 outcome = "canceled"
@@ -246,6 +252,9 @@ class SkillRunner(Node):
                 outcome, detail = "failed", self.session.failed.strip().splitlines()[-1]
             elif elapsed > timeout:
                 outcome = "timeout"
+            elif not moved:
+                if elapsed > skill["start_s"]:   # a slow start is not "done": still at rest is no result
+                    outcome, detail = "stalled", f"arms never left rest in {skill['start_s']:.0f} s"
             elif elapsed > skill["min_run_s"] and self.stalled(skill, rest):
                 outcome, detail = "stalled", f"no motion for {skill['stall_s']:.0f} s away from rest"
             elif elapsed > skill["min_run_s"] and self.settled(skill, rest):
@@ -260,12 +269,33 @@ class SkillRunner(Node):
         if outcome != "failed":   # every ending returns the arms to rest
             self.set_phase("resetting", goal_handle)
             self.reset_done.clear()
-            if not (self.session.reset() and self.reset_done.wait(skill["reset_timeout_s"])):
+            accepted = self.session.reset()   # pauses policy at once; LeRobot then saves, then moves home
+            if accepted and rest is not None and self.off_rest(rest) >= skill["rest_deg"]:
+                self.glide_home(rest, skill["glide_s"])   # arm doesn't hang over table while the run saves
+            if not (accepted and self.reset_done.wait(skill["reset_timeout_s"])):
                 outcome, detail = "failed", "arms did not report back at rest"
         result.outcome, result.detail = outcome, detail or last_answer
         result.duration_s = time.monotonic() - self.started
         result.episode = self.session.episodes_recorded() - 1 if goal.record else -1
         return result
+
+    def glide_home(self, rest: list[float], seconds: float) -> None:
+        """Move arm joints from where they are to run's start pose (smoothstep, 30 Hz), grippers left as they are.
+
+        Runs after session.reset() paused policy: LeRobot saves episode before its own return move,
+            and nothing commands the arms meanwhile.
+        """
+        time.sleep(0.3)   # policy's last action out before the first glide command
+        start = list(self.still[-1][1])
+        steps = max(1, int(seconds * 30))
+        for i in range(1, steps + 1):
+            a = i / steps
+            a = a * a * (3 - 2 * a)
+            msg = JointState(name=list(STILL_JOINTS),
+                             position=[math.radians(s + a * (r - s)) for s, r in zip(start, rest)])
+            msg.header.stamp = self.get_clock().now().to_msg()
+            self.command_pub.publish(msg)
+            time.sleep(1 / 30)
 
     def switch_session(self, name: str) -> str:
         """Close open policy session and start the named one; "" or why it didn't start (previous reopened)."""

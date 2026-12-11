@@ -30,6 +30,9 @@ skill_runner:
     still_deg: 3.0          # ... and moving less than still_deg ...
     still_window_s: 2.0     # ... over still_window_s
     stall_s: 8.0            # stalled = moving less than still_deg for stall_s while away from rest
+    moved_deg: 15.0         # done only after arms moved this far from rest (a slow start isn't done) ...
+    start_s: 15.0           # ... stalled if they never do within start_s
+    glide_s: 3.0            # arms away from rest at end: runner glides them home before the episode saves
     require_docked: true
     reset_timeout_s: 60.0   # return to rest after run
   skills:

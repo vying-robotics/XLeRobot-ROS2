@@ -23,12 +23,13 @@ skill_runner:
   sessions:
     tidy: {policy: tidy_v2, args: []}
   defaults: {min_run_s: 0.5, still_window_s: 0.5, still_deg: 1.0, rest_deg: 3.0, stall_s: 1.5, answer_timeout_s: 2.0,
-      reset_timeout_s: 2.0}
+      reset_timeout_s: 2.0, moved_deg: 5.0, start_s: 1.5, glide_s: 0.3}
   skills:
     place_bucket: {task: Lift bucket, timeout_s: 5.0, done_check: 'Is the bucket in the tray?'}
     no_check: {task: Put the spoon in the cup, timeout_s: 5.0}
     slow: {task: Never settles, timeout_s: 1.5}
     stuck: {task: Gets stuck, timeout_s: 6.0}
+    still_start: {task: Never moves, timeout_s: 5.0}
     tidy_eraser: {task: Put the eraser in the cup, timeout_s: 5.0, session: tidy}
 """
 
@@ -37,6 +38,7 @@ class FakeSession:
     """Moves left elbow while 'running' (via joint_commands) and returns it to start, answers done checks from a script.
 
     "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
+    "Never moves" keeps arms at start pose (a policy that doesn't get going).
     """
 
     def __init__(self, node, on_event, name="default"):
@@ -53,7 +55,9 @@ class FakeSession:
         while True:
             if self.moving.is_set():
                 task, t = self.tasks[-1], time.monotonic() - self.started
-                if task == "Gets stuck":
+                if task == "Never moves":
+                    angle = 0.0
+                elif task == "Gets stuck":
                     angle = min(20.0, angle + step)
                 elif t < self.move_s or task == "Never settles":
                     angle = angle + step if abs(angle) < 10 else 0.0
@@ -157,6 +161,26 @@ class SkillRunnerTests(unittest.TestCase):
         r = self.run_skill("stuck")
         self.assertEqual(r.outcome, "stalled")
         self.assertLess(r.duration_s, 6.0)
+
+    def test_never_left_rest_is_stalled_not_done(self):
+        """Arms still at start pose: not done, stalled once start_s is over."""
+        r = self.run_skill("still_start")
+        self.assertEqual(r.outcome, "stalled")
+        self.assertIn("never left rest", r.detail)
+        self.assertGreater(r.duration_s, 1.5)
+
+    def test_glides_home_before_save(self):
+        """Run ending away from rest: runner sends its own arm commands home right after reset."""
+        glide = []
+        sub = self.helper.create_subscription(
+            JointState, "joint_commands", lambda m: glide.append(m) if len(m.name) == 10 else None, 50)
+        try:
+            r = self.run_skill("stuck")
+        finally:
+            self.helper.destroy_subscription(sub)
+        self.assertEqual(r.outcome, "stalled")
+        self.assertGreater(len(glide), 3)
+        self.assertLess(abs(glide[-1].position[glide[-1].name.index("left_arm_elbow_flex")]), radians(3.0))
 
     def test_timeout(self):
         r = self.run_skill("slow")
