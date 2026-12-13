@@ -73,15 +73,10 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 - **Zones in Foxglove:** `/collision_monitor/stop_zone` (orange), `/collision_monitor/slow_zone` (yellow), shown with footprint in map panel of `xlerobot_ui/config/foxglove_layout.json`: boxes ahead or behind while driving (zones' turning entries are dummy squares 9 m away: approach polygon, `/collision_monitor/footprint`, guards turns). State: `/collision_monitor_state`.
 - **Check without hardware** (fake scans, all cases incl. docking): with `robot.launch.py mock_hardware:=true` and `nav_skills.py` running, `python3 test/safety_check.py`
 
-## Navigation skills
+### Safety layer 2: people and animals (`people:=true`)
 
-`scripts/nav_skills.py` turns docking and Nav2 goals into Trigger services:
-`/skills/dock`, `/skills/undock`, `/skills/stop`, `/skills/go_to_<place>` (dock and places from `places_file`: `config/places.yaml` is an example, a robot profile has the real ones), status on `/skills/status`
-
-Skills start their action and return at once. Go-to is refused within 0.45 m of dock (undock first since Nav2 can't reverse) and while AMCL's position std is above 0.15 m (set starting pose first)
-
-Stop cancels every action that can move the base. Started by `xlerobot_ui` (`ui.launch.py`)
-
-## Stopping
-
-Stop launches with Ctrl+C. Never `kill -9` a ZED process: a capture killed that way leaves NVIDIA's camera service broken ("Connecting to nvargus-daemon failed"), and then no ZED opens until `sudo systemctl restart nvargus-daemon` or a reboot
+- `zed.launch.py detect:=true`: ZED SDK person / animal detection on both ZEDs (`config/zed_override_detect.yaml`: MULTI_CLASS_BOX_FAST`, people >= 50 %, animals >= 40 %, other classes off, object tracking off)
+- `robot.launch.py people:=true` (with `safety:=true`): `scripts/people_guard.py` turns detections into the collision monitor's `people` point cloud (base_footprint, through TF); zones `people_slow` (30% within ~1.5 m of the outline) and `people_stop` (stop within ~0.8 m) read only that source; lidar zones read only the scan. At ~0.8 m a running arm skill is stopped (`skills/stop_skill`: runner ends the run and glides arms home). Status for the planner on `safety/people` ("clear", "slow: person 1.2 m front", "stop: animal 0.6 m rear").
+- Fail-safe: no detections from a ZED within 1 s -> no cloud -> monitor's source timeout stops the base
+  ("stop: detection silent (zed_rear)").
+- Check without hardware: `robot.launch.py mock_hardware:=true people:=true`, then `python3 test/people_check.py` (fake detections on both ZEDs); geometry: `python3 -m pytest test/test_people_guard.py`. Needs `ros-jazzy-zed-msgs`. Run separate containers with separate `ROS_DOMAIN_ID`s (one Docker network = one ROS graph)

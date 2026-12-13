@@ -1,0 +1,37 @@
+# Overrides for both ZED X Minis with safety layer 2 detection (zed.launch.py detect:=true): zed_override.yaml
+#   plus ZED SDK object detection, people and animals only (people_guard.py reads obj_det/objects).
+#   Object tracking off: the SDK's tracking needs positional tracking, which is off here (Nav2 owns odom).
+# Nav2 owns odom -> base_footprint (wheel odometry / EKF) and map -> odom (SLAM / AMCL):
+#    ZED's own positional tracking and its TF are off.
+# Images and depth are published at half resolution (960 x 600) to save bandwidth
+/**:
+  ros__parameters:
+    general:
+      pub_resolution: 'CUSTOM'
+      pub_downscale_factor: 2.0
+    pos_tracking:
+      pos_tracking_enabled: false
+      publish_tf: false
+      publish_map_tf: false
+    object_detection:
+      od_enabled: true
+      enable_tracking: false             # needs positional tracking (off): plain per-frame detections
+      detection_model: 'MULTI_CLASS_BOX_FAST'   # as the Dec 4 check (person 86-91 %, cutouts)
+      max_range: 6.0                     # m: well past the 1.5 m slow zone
+      class:
+        people:
+          enabled: true
+          confidence_threshold: 50.0
+        animal:
+          enabled: true
+          confidence_threshold: 40.0
+        vehicle:
+          enabled: false
+        bag:
+          enabled: false
+        electronics:
+          enabled: false
+        fruit_vegetable:
+          enabled: false
+        sport:
+          enabled: false

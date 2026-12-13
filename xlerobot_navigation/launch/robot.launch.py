@@ -6,6 +6,7 @@
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused (EKF, config/ekf.yaml)
     ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
     ros2 launch xlerobot_navigation robot.launch.py safety:=false        # no lidar proximity stop (bench tests)
+    ros2 launch xlerobot_navigation robot.launch.py people:=true         # + safety layer 2 (zed.launch.py detect:=true)
 
 hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
     real_hardware.launch.py replaces driver, its own robot_state_publisher (real URDF) and wheel_odometry.py;
@@ -18,6 +19,10 @@ safety:=true (default), safety layer 1 (config/collision_monitor.yaml): twist_mu
     and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.6 m
     and stopping within 0.25 m of an obstacle in the direction of travel (lidar /scan).
     With no scan, base doesn't move: start lidar.launch.py too.
+people:=true (with safety:=true), safety layer 2: people_guard.py turns ZED person / animal detections into the
+    collision monitor's `people` source (zones people_slow ~1.5 m, people_stop ~0.8 m from the outline) and stops a
+    running arm skill at ~0.8 m. Needs both ZEDs with detection (zed.launch.py detect:=true); without detections from
+    both, the base doesn't move.
 
 Arms are not commanded here
 """
@@ -41,6 +46,8 @@ def generate_launch_description():
     ekf = LaunchConfiguration("ekf")
     hardware = LaunchConfiguration("hardware")
     safety = LaunchConfiguration("safety")
+    people = LaunchConfiguration("people")
+    people_on = PythonExpression(["'", safety, "' == 'true' and '", people, "' == 'true'"])
     use_driver = PythonExpression(["'", hardware, "' == 'driver'"])
     hardware_launch = Path(get_package_share_directory("xlerobot_hardware")) / "launch" / "real_hardware.launch.py"
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
@@ -56,6 +63,9 @@ def generate_launch_description():
                                           "(xlerobot_hardware)"),
         DeclareLaunchArgument("safety", default_value="true", choices=["true", "false"],
                               description="lidar proximity stop between twist_mux and the base (collision monitor)"),
+        DeclareLaunchArgument("people", default_value="false", choices=["true", "false"],
+                              description="safety layer 2: ZED person / animal detections slow and stop the base "
+                                          "and a running arm skill (people_guard.py)"),
         DeclareLaunchArgument("port1", default_value="/dev/xlerobot_left", description="ros2_control: bus 1"),
         DeclareLaunchArgument("port2", default_value="/dev/xlerobot_right", description="ros2_control: bus 2"),
         DeclareLaunchArgument("calibration_file",
@@ -84,8 +94,13 @@ def generate_launch_description():
              remappings=[("cmd_vel_out",
                           PythonExpression(["'cmd_vel_mux' if '", safety, "' == 'true' else 'cmd_vel'"]))]),
         Node(package="nav2_collision_monitor", executable="collision_monitor", name="collision_monitor",
-             output="screen", parameters=[str(share / "config" / "collision_monitor.yaml")],
+             output="screen",
+             parameters=[str(share / "config" / "collision_monitor.yaml"),
+                         {name: ParameterValue(people_on, value_type=bool)    # people source + zones: people:=true
+                          for name in ("people.enabled", "people_slow.enabled", "people_stop.enabled")}],
              condition=IfCondition(safety)),
+        Node(package="xlerobot_navigation", executable="people_guard.py", name="people_guard", output="screen",
+             condition=IfCondition(people_on)),
         Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_safety",
              output="screen", parameters=[{"autostart": True, "node_names": ["collision_monitor"]}],
              condition=IfCondition(safety)),

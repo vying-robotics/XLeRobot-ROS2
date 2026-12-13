@@ -12,6 +12,8 @@ Rear camera starts START_DELAY_S after the front: if opened at the same moment t
 
     ros2 launch xlerobot_navigation zed.launch.py                 # both
     ros2 launch xlerobot_navigation zed.launch.py rear:=false     # front only
+    ros2 launch xlerobot_navigation zed.launch.py detect:=true    # + person / animal detection
+                                                                  # (safety layer 2, config/zed_override_detect.yaml)
 """
 from pathlib import Path
 
@@ -20,17 +22,22 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 CAMERAS = {"zed_front": "53676806", "zed_rear": "56608510"}
 START_DELAY_S = 10.0
 
 
 def generate_launch_description():
-    override = str(Path(get_package_share_directory("xlerobot_navigation")) / "config" / "zed_override.yaml")
+    config = Path(get_package_share_directory("xlerobot_navigation")) / "config"
+    # detect:=true: person / animal detection on (safety layer 2, people_guard.py), else plain overrides
+    override = PythonExpression(["'", str(config / "zed_override_detect.yaml"), "' if '", LaunchConfiguration("detect"),
+                                 "' == 'true' else '", str(config / "zed_override.yaml"), "'"])
     zed_launch = str(Path(get_package_share_directory("zed_wrapper")) / "launch" / "zed_camera.launch.py")
     actions = [DeclareLaunchArgument("front", default_value="true"),
-               DeclareLaunchArgument("rear", default_value="true")]
+               DeclareLaunchArgument("rear", default_value="true"),
+               DeclareLaunchArgument("detect", default_value="false", choices=["true", "false"],
+                                     description="ZED SDK person / animal detection (safety layer 2)")]
     for i, (name, serial) in enumerate(CAMERAS.items()):
         camera = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(zed_launch),

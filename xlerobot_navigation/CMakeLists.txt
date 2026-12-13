@@ -37,7 +37,7 @@ install(
 )
 
 install(
-  PROGRAMS scripts/wheel_odometry.py scripts/dock_pose_relay.py scripts/nav_skills.py
+  PROGRAMS scripts/wheel_odometry.py scripts/dock_pose_relay.py scripts/nav_skills.py scripts/people_guard.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

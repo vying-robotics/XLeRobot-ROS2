@@ -17,6 +17,11 @@
 # Behind the robot only obstacles above ~30 cm are seen (Dec 9: a lower box passed under the scan plane).
 # Docking's final approach drives up to the workbench: nav_skills.py switches the monitor off for that phase
 #   (/collision_monitor/toggle) and back on when docking ends.
+# Safety layer 2 (robot.launch.py people:=true; off otherwise): ZED person / animal detections (people_guard.py, both
+#   ZEDs with zed.launch.py detect:=true) arrive as the `people` point cloud; zones people_slow (30 % within ~1.5 m of
+#   the outline) and people_stop (within ~0.8 m) read only that source, the lidar zones only the scan. Rectangles around
+#   the outline (corners reach ~1.4x further). people_guard.py stops publishing when a ZED goes silent: source timeout
+#   -> stop.
 collision_monitor:
   ros__parameters:
     base_frame_id: "base_footprint"
@@ -29,9 +34,10 @@ collision_monitor:
     source_timeout: 1.0                  # lidar runs at 10 Hz
     base_shift_correction: true
     stop_pub_timeout: 2.0
-    polygons: ["stop", "slow", "approach"]
+    polygons: ["stop", "slow", "approach", "people_slow", "people_stop"]
     stop:
       type: "velocity_polygon"
+      sources_names: ["scan"]
       action_type: "stop"
       min_points: 4                      # lidar points inside the zone before it acts (noise rejection)
       holonomic: false
@@ -60,6 +66,7 @@ collision_monitor:
         theta_max: 3.0
     slow:
       type: "velocity_polygon"
+      sources_names: ["scan"]
       action_type: "slowdown"
       slowdown_ratio: 0.3
       min_points: 4
@@ -89,16 +96,42 @@ collision_monitor:
         theta_max: 3.0
     approach:                            # every motion, turning in place included: footprint simulated 1 s ahead
       type: "polygon"
+      sources_names: ["scan"]
       action_type: "approach"
       points: "[[0.09, 0.30], [0.09, -0.30], [-0.33, -0.30], [-0.33, 0.30]]"   # bars + 2 cm, sides + 1 cm
       time_before_collision: 1.0         # s: slows so a collision stays this far away (0 at contact)
-      simulation_time_step: 0.02         # s
+      simulation_time_step: 0.02
       min_points: 4
       visualize: true
       polygon_pub_topic: "collision_monitor/footprint"
       enabled: true
-    observation_sources: ["scan"]
+    people_slow:                         # safety layer 2: a person / animal within ~1.5 m of outline: 30 %
+      type: "polygon"
+      action_type: "slowdown"
+      slowdown_ratio: 0.3
+      points: "[[1.57, 1.79], [1.57, -1.79], [-1.81, -1.79], [-1.81, 1.79]]"   # outline + 1.5 m
+      sources_names: ["people"]
+      min_points: 4                      # people_guard.py: 9 points per detection
+      visualize: true
+      polygon_pub_topic: "collision_monitor/people_slow_zone"
+      enabled: false                     # robot.launch.py people:=true
+    people_stop:                         # within ~0.8 m of outline: stop
+      type: "polygon"
+      action_type: "stop"
+      points: "[[0.87, 1.09], [0.87, -1.09], [-1.11, -1.09], [-1.11, 1.09]]"   # outline + 0.8 m
+      sources_names: ["people"]
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: "collision_monitor/people_stop_zone"
+      enabled: false
+    observation_sources: ["scan", "people"]
     scan:
       type: "scan"
       topic: "/scan_filtered"            # cart legs masked (lidar.launch.py filter:=true, default)
       enabled: true
+    people:                              # safety layer 2 (people_guard.py): detections as a cloud in base_footprint
+      type: "pointcloud"
+      topic: "/people_points"
+      min_height: 0.0
+      max_height: 2.0
+      enabled: false                     # robot.launch.py people:=true
