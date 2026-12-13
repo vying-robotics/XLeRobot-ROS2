@@ -8,10 +8,12 @@
 #   forward: slow (x 0.3) within 0.60 m of the front bar, stop within 0.25 m; 0.29 m a side = the robot's own width,
 #     so a 66 cm doorway leaves 4 cm a side (Dec 9: +-0.31 stopped the robot at the bathroom door);
 #   backward: the same behind the back bar;
-#   turning in place (|linear| < 5 mm/s): stop when anything is within 0.44 m of the turning centre: the back
-#     corners sweep 0.425 m (Dec 9: they hit a box 0.3 m ahead of the front while turning). 16-point circle.
-# Source: /scan_filtered (lidar.launch.py filter:=true, the default): the cart's own legs are masked, which the turning
-#   circle needs because it covers the robot's body. With no scan for source_timeout the robot stops.
+#   turning: `approach` polygon (footprint + 2 cm front / back, + 1 cm a side) is simulated along commanded motion for 1 s;
+#     velocity is scaled down so a collision stays >= 1 s away, to zero at contact.
+#     A turn in place goes on while the swept footprint is clear.
+# Source: /scan_filtered (lidar.launch.py filter:=true, the default): cart's own legs are masked,
+#   which the approach polygon needs because its the robot's body (a point inside it = collision now = stop)
+#   With no scan for source_timeout, robot stops.
 # Behind the robot only obstacles above ~30 cm are seen (Dec 9: a lower box passed under the scan plane).
 # Docking's final approach drives up to the workbench: nav_skills.py switches the monitor off for that phase
 #   (/collision_monitor/toggle) and back on when docking ends.
@@ -27,7 +29,7 @@ collision_monitor:
     source_timeout: 1.0                  # lidar runs at 10 Hz
     base_shift_correction: true
     stop_pub_timeout: 2.0
-    polygons: ["stop", "slow"]
+    polygons: ["stop", "slow", "approach"]
     stop:
       type: "velocity_polygon"
       action_type: "stop"
@@ -49,8 +51,9 @@ collision_monitor:
         linear_max: -0.005
         theta_min: -3.0
         theta_max: 3.0
-      rotation:                          # turning in place (|linear| < 5 mm/s): the 0.425 m corner sweep + 1.5 cm
-        points: "[[0.440, 0.000], [0.407, 0.168], [0.311, 0.311], [0.168, 0.407], [0.000, 0.440], [-0.168, 0.407], [-0.311, 0.311], [-0.407, 0.168], [-0.440, 0.000], [-0.407, -0.168], [-0.311, -0.311], [-0.168, -0.407], [-0.000, -0.440], [0.168, -0.407], [0.311, -0.311], [0.407, -0.168]]"
+      rotation:                          # turning in place: guarded by the approach polygon below;
+                                         #   a velocity polygon needs a sub-zone for every velocity
+        points: "[[9.0, 9.0], [9.1, 9.0], [9.1, 9.1], [9.0, 9.1]]"
         linear_min: -0.005
         linear_max: 0.005
         theta_min: -3.0
@@ -77,13 +80,23 @@ collision_monitor:
         linear_max: -0.005
         theta_min: -3.0
         theta_max: 3.0
-      rotation:                          # turning in place: no slow zone (stop circle guards it);
+      rotation:                          # turning in place: no slow zone (approach polygon guards it);
                                          #   a velocity polygon needs a sub-zone for every velocity
         points: "[[9.0, 9.0], [9.1, 9.0], [9.1, 9.1], [9.0, 9.1]]"   # 4 points: Nav2 refused 3
         linear_min: -0.005
         linear_max: 0.005
         theta_min: -3.0
         theta_max: 3.0
+    approach:                            # every motion, turning in place included: footprint simulated 1 s ahead
+      type: "polygon"
+      action_type: "approach"
+      points: "[[0.09, 0.30], [0.09, -0.30], [-0.33, -0.30], [-0.33, 0.30]]"   # bars + 2 cm, sides + 1 cm
+      time_before_collision: 1.0         # s: slows so a collision stays this far away (0 at contact)
+      simulation_time_step: 0.02         # s
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: "collision_monitor/footprint"
+      enabled: true
     observation_sources: ["scan"]
     scan:
       type: "scan"

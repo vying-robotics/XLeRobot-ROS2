@@ -56,8 +56,10 @@ class SafetyCheck(Node):
             scan.angle_increment = 2 * math.pi / BEAMS
             scan.range_min, scan.range_max = 0.05, 12.0
             ranges = [math.inf] * BEAMS
-            for x, y in self.obstacles:
-                for dy in (-0.03, -0.015, 0.0, 0.015, 0.03):       # a small object: 5 beams' worth of points
+            for x, y, *kind in self.obstacles:
+                # a small object: 5 beams' worth of points, 6 cm wide; a wall or door frame point ("wall"): just there
+                #   (spreading a wall's points would move its surface 3 cm closer than it is)
+                for dy in (0.0,) if kind == ["wall"] else (-0.03, -0.015, 0.0, 0.015, 0.03):
                     a, r = math.atan2(y + dy, x), math.hypot(x, y + dy)
                     i = int((a - scan.angle_min) / scan.angle_increment) % BEAMS
                     ranges[i] = min(ranges[i], r)
@@ -102,12 +104,14 @@ def main():
     threading.Thread(target=executor.spin, daemon=True).start()
     results = []
 
-    def case(name, obstacles, linear, angular=0.0, expect=None, seconds=1.5):
+    def case(name, obstacles, linear, angular=0.0, expect=None, seconds=1.5, ang_between=None):
+        """expect (linear, angular) within 0.02 / 0.05; ang_between (lo, hi): angular in that range instead."""
         node.obstacles, node.cmd = obstacles, Twist()
         node.cmd.linear.x, node.cmd.angular.z = linear, angular
         lin, ang = node.measure(seconds)
         exp_lin, exp_ang = expect
-        ok = abs(lin - exp_lin) < 0.02 and abs(ang - exp_ang) < 0.05
+        ang_ok = ang_between[0] < ang < ang_between[1] if ang_between else abs(ang - exp_ang) < 0.05
+        ok = abs(lin - exp_lin) < 0.02 and ang_ok
         results.append(ok)
         print(f"{'PASS' if ok else 'FAIL'}  {name}: commanded ({linear:+.2f}, {angular:+.2f}) "
               f"-> out ({lin:+.3f}, {ang:+.3f}), expected ({exp_lin:+.3f}, {exp_ang:+.3f})", flush=True)
@@ -119,9 +123,20 @@ def main():
     case("obstacle ahead, reversing", [(0.25, 0.0)], -0.2, expect=(-0.2, 0.0))
     case("obstacle 0.4 m behind, reversing (stop zone)", [(-0.42, 0.0)], -0.2, expect=(0.0, 0.0))
     case("obstacle behind, forward", [(-0.42, 0.0)], 0.2, expect=(0.2, 0.0))
-    case("turning in place, obstacle 0.25 m ahead (inside the 0.44 m circle)", [(0.25, 0.0)], 0.0, 0.5,
+    # Turning in place: approach polygon (footprint, simulated 1 s ahead).
+    case("turning in place, obstacle 0.25 m ahead (the front edge would reach it after ~70 deg): turns",
+         [(0.25, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
+    case("turning in place, obstacle 1 cm behind the back bar, swept by the turn: stopped", [(-0.32, 0.22)], 0.0, 0.5,
          expect=(0.0, 0.0))
-    case("turning in place, obstacle near a back corner", [(-0.30, 0.25)], 0.0, 0.5, expect=(0.0, 0.0))
+    wall_x = [x / 100 for x in range(-90, 91)]          # wall points every 1 cm, x -0.9..0.9 
+                                                        # (lidar's 1800 beams are ~2 mm apart there;
+                                                        # 5 cm left approach polygon below its 4 points)
+    case("turning in place, 91 cm hallway, centred (corners sweep 0.425 m < 0.455 m): turns",
+         [(x, y, "wall") for x in wall_x for y in (0.455, -0.455)], 0.0, 0.5, expect=(0.0, 0.5))
+    case("turning in place, 91 cm hallway, 8 cm off centre: slowed, not stopped",
+         [(x, y, "wall") for x in wall_x for y in (0.535, -0.375)], 0.0, 0.5, expect=(0.0, 0.0), ang_between=(0.08, 0.45))
+    case("turning in place, kitchen gap (walls at +-0.36 m): slowed, not stopped",
+         [(x, y, "wall") for x in wall_x for y in (0.36, -0.36)], 0.0, 0.5, expect=(0.0, 0.0), ang_between=(0.05, 0.4))
     case("turning in place, obstacle 0.55 m away", [(0.55, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
     posts = [(x / 10, s * 0.40) for x in range(2, 10) for s in (1, -1)]
     case("doorway posts at y +-0.40", posts, 0.2, expect=(0.2, 0.0))
