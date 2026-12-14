@@ -10,7 +10,7 @@ lidar_filter:
       params:
         box_frame: base_link
         min_x: -0.28
-        max_x: 0.07
+        max_x: 0.09     # footprint front edge (approach zone): docking reference table leg reaches x 0.08 when docked
         min_y: -0.28
         max_y: 0.28
         min_z: -0.1

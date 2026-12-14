@@ -64,9 +64,10 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 | --- | --- | --- |
 | Forward | obstacle within 0.6 m of front caster bar | within 0.25 m, robot's own width |
 | Backward | within 0.6 m of back caster bar | within 0.25 m, robot's own width |
-| Every other motion, turning in place included | approach: slowed so a collision of the footprint (+2 cm front and back, +1 cm a side) stays at least 1 s away | at contact |
+| Every other motion, turning in place included | approach: slowed so a collision of the footprint (no margin) stays at least 1 s away | at contact |
 
 - **Zones cover only direction of travel:** stop zone as wide as robot (58 cm), slow zone 7 cm wider a side, so a 66 cm doorway slows robot but lets it through.
+- **Approach footprint treated as robot footprint:** Nav2 counts points already inside it as a collision now and holds every direction. Lidar mask covers the footprint's front edge too (`config/lidar_filter.yaml`, `max_x` 0.09: docking reference table leg reaches x 0.08 when docked).
 - **Lidar must run** (`lidar.launch.py`, mask on by default) whenever base is driven: monitor reads `/scan_filtered` (robot's own cart masked, needed because approach polygon is robot body); with none for 1 s, base stops.
 - **Low obstacles:** scan plane is 26 cm up; behind robot only things above ~30 cm were seen. Bench tests without the lidar: `safety:=false`.
 - **Docking exception:** docking's final approach drives up to workbench. `nav_skills.py` switches the monitor off (`/collision_monitor/toggle`) once docking reaches staging pose, and back on when docking ends or on Stop. The drive to staging pose and undocking stay guarded. Docking started outside `nav_skills.py` stays guarded, so it stops short of workbench.

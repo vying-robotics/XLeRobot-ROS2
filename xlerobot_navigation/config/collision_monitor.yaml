@@ -8,9 +8,12 @@
 #   forward: slow (x 0.3) within 0.60 m of the front bar, stop within 0.25 m; 0.29 m a side = the robot's own width,
 #     so a 66 cm doorway leaves 4 cm a side (Dec 9: +-0.31 stopped the robot at the bathroom door);
 #   backward: the same behind the back bar;
-#   turning: `approach` polygon (footprint + 2 cm front / back, + 1 cm a side) is simulated along commanded motion for 1 s;
-#     velocity is scaled down so a collision stays >= 1 s away, to zero at contact.
-#     A turn in place goes on while the swept footprint is clear.
+#   turning: `approach` polygon (footprint itself, no margin) is simulated along commanded motion for 1 s;
+#     velocity scaled down so a collision stays >= 1 s away, to zero at contact.
+#     A turn in place goes on while swept footprint is clear.
+#     Nav2 counts points already inside polygon as a collision now and holds every direction:
+#       with a margin, so only real contact does now;
+#       moving past an obstacle on the side is free, turning into it is slowed.
 # Source: /scan_filtered (lidar.launch.py filter:=true, the default): cart's own legs are masked,
 #   which the approach polygon needs because its the robot's body (a point inside it = collision now = stop)
 #   With no scan for source_timeout, robot stops.
@@ -98,7 +101,7 @@ collision_monitor:
       type: "polygon"
       sources_names: ["scan"]
       action_type: "approach"
-      points: "[[0.09, 0.30], [0.09, -0.30], [-0.33, -0.30], [-0.33, 0.30]]"   # bars + 2 cm, sides + 1 cm
+      points: "[[0.07, 0.29], [0.07, -0.29], [-0.31, -0.29], [-0.31, 0.29]]"   # footprint, no margin
       time_before_collision: 1.0         # s: slows so a collision stays this far away (0 at contact)
       simulation_time_step: 0.02
       min_points: 4

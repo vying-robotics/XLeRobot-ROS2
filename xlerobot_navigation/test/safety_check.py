@@ -126,8 +126,16 @@ def main():
     # Turning in place: approach polygon (footprint, simulated 1 s ahead).
     case("turning in place, obstacle 0.25 m ahead (the front edge would reach it after ~70 deg): turns",
          [(0.25, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
-    case("turning in place, obstacle 1 cm behind the back bar, swept by the turn: stopped", [(-0.32, 0.22)], 0.0, 0.5,
-         expect=(0.0, 0.0))
+    case("turning in place, obstacle 1 cm behind the back bar, swept by the turn within ~0.1 s: (nearly) stopped",
+         [(-0.32, 0.22)], 0.0, 0.5, expect=(0.0, 0.0), ang_between=(-0.01, 0.12))
+    # Rack leg 1-3 cm beside the rear right corner (Dec 13: with a 1 cm margin round the footprint it froze every motion).
+    leg = [(x, y, "wall") for x in (-0.27, -0.28, -0.29, -0.30) for y in (-0.30, -0.31, -0.32)]
+    case("rack leg 1 cm beside the rear right corner, driving forward (past it): full speed", leg, 0.2,
+         expect=(0.2, 0.0))
+    case("rack leg 1 cm beside the rear right corner, turning left (corner swings into it): (nearly) stopped", leg,
+         0.0, 0.5, expect=(0.0, 0.0), ang_between=(-0.01, 0.15))
+    case("rack leg 1 cm beside the rear right corner, turning right (corner swings away): turns", leg, 0.0, -0.5,
+         expect=(0.0, -0.5))
     wall_x = [x / 100 for x in range(-90, 91)]          # wall points every 1 cm, x -0.9..0.9 
                                                         # (lidar's 1800 beams are ~2 mm apart there;
                                                         # 5 cm left approach polygon below its 4 points)
