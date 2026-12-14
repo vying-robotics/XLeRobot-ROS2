@@ -154,7 +154,11 @@ class PeopleGuard(Node):
                 return
             x, y = transform_xy(tr.transform, obj.position)
             kept.append((time.monotonic(), x, y, obj.label.strip().lower()))
-        self.detections[topic] = kept
+        # an empty frame keeps last detections until they're max_age old (tick drops them):
+        #   per-frame detection (no tracking) misses a person in some frames;
+        #   one copy each, so min_points still means about half inside
+        if kept:
+            self.detections[topic] = kept
 
     def tick(self):
         now = time.monotonic()
