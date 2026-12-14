@@ -19,10 +19,12 @@ safety:=true (default), safety layer 1 (config/collision_monitor.yaml): twist_mu
     and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.6 m
     and stopping within 0.25 m of an obstacle in the direction of travel (lidar /scan).
     With no scan, base doesn't move: start lidar.launch.py too.
-people:=true (with safety:=true), safety layer 2: people_guard.py turns ZED person / animal detections into the
-    collision monitor's `people` source (zones people_slow ~1.5 m, people_stop ~0.8 m from the outline) and stops a
-    running arm skill at ~0.8 m. Needs both ZEDs with detection (zed.launch.py detect:=true); without detections from
-    both, the base doesn't move.
+people:=true (with safety:=true), safety layer 2:
+        people_guard.py turns ZED person / animal detections into collision monitor's `people` source
+        (zones people_slow 1.0 m, people_stop 0.5 m, in direction of travel)
+        and stops a running arm skill at ~0.5 m all round.
+    Needs both ZEDs with detection (zed.launch.py detect:=true);
+        without detections from both, base doesn't move.
 
 Arms are not commanded here
 """

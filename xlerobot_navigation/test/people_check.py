@@ -8,7 +8,7 @@ It publishes:
     a clear /scan_filtered (lidar zones see nothing);
     zed_msgs/ObjectsStamped on both ZEDs' obj_det/objects at 15 Hz,
         with objects each case wants (base_footprint, or zed_front_camera_link to check TF path);
-    teleop on cmd_vel_ui (twist_mux), 0.2 m/s forward;
+    teleop on cmd_vel_ui (twist_mux): 0.2 m/s forward, or each case's reverse / turn in place;
     a fake skills/stop_skill (counts calls).
 It reads the monitor's output on cmd_vel and people_guard's safety/people. PASS / FAIL per case; exit 1 if any fails.
 """
@@ -38,13 +38,14 @@ class PeopleCheck(Node):
         self.objects = {"front": [], "rear": []}          # camera -> [(label, confidence, x, y, frame)]
         self.silent: set[str] = set()
         self.cmd = Twist()
-        self.out: list[tuple[float, float]] = []          # (time, linear.x) on cmd_vel
+        self.out: list[tuple[float, float, float]] = []   # (time, linear.x, angular.z) on cmd_vel
         self.status, self.stop_calls = "", 0
         self.scan_pub = self.create_publisher(LaserScan, "scan_filtered", 10)
         self.obj_pubs = {cam: self.create_publisher(ObjectsStamped, topic, 10) for cam, topic in TOPICS.items()}
         self.cmd_pub = self.create_publisher(Twist, "cmd_vel_ui", 10)
 
-        self.create_subscription(Twist, "cmd_vel", lambda m: self.out.append((time.monotonic(), m.linear.x)), 10,
+        self.create_subscription(Twist, "cmd_vel",
+                                 lambda m: self.out.append((time.monotonic(), m.linear.x, m.angular.z)), 10,
                                  callback_group=cb)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(String, "safety/people", lambda m: setattr(self, "status", m.data), latched,
@@ -80,11 +81,14 @@ class PeopleCheck(Node):
         self.cmd_pub.publish(self.cmd)
 
     def measure(self, seconds=2.0):
-        """Median linear.x on cmd_vel over the last second of `seconds`."""
+        """Median linear.x and angular.z on cmd_vel over the last second of `seconds`."""
         time.sleep(seconds)
         now = time.monotonic()
-        recent = sorted(v for t, v in self.out if now - t < 1.0)
-        return recent[len(recent) // 2] if recent else 0.0
+        recent = [o for o in self.out if now - o[0] < 1.0]
+        if not recent:
+            return 0.0, 0.0
+        mid = len(recent) // 2
+        return sorted(o[1] for o in recent)[mid], sorted(o[2] for o in recent)[mid]
 
 
 def main():
@@ -96,14 +100,19 @@ def main():
     node.cmd.linear.x = 0.2
     results = []
 
-    def case(name, front=(), rear=(), silent=(), expect=0.2, status=None, seconds=2.0):
+    def case(name, front=(), rear=(), silent=(), expect=0.2, status=None, seconds=2.0, linear=0.2, angular=0.0,
+             expect_ang=None):
+        """expect: linear.x out (+-0.02); expect_ang: angular.z out (+-0.05), for turns in place."""
         node.objects = {"front": list(front), "rear": list(rear)}
         node.silent = set(silent)
-        got = node.measure(seconds)
-        ok = abs(got - expect) < 0.02 and (status is None or node.status.startswith(status))
+        node.cmd.linear.x, node.cmd.angular.z = linear, angular
+        got, ang = node.measure(seconds)
+        ok = (abs(got - expect) < 0.02 and (expect_ang is None or abs(ang - expect_ang) < 0.05)
+              and (status is None or node.status.startswith(status)))
         results.append(ok)
-        print(f"{'PASS' if ok else 'FAIL'}  {name}: out {got:+.3f} (expected {expect:+.3f}), status '{node.status}'",
-              flush=True)
+        exp = f"{expect:+.3f}" + ("" if expect_ang is None else f", {expect_ang:+.3f}")
+        print(f"{'PASS' if ok else 'FAIL'}  {name}: out ({got:+.3f}, {ang:+.3f}) (expected {exp}), "
+              f"status '{node.status}'", flush=True)
 
     def person(x, y, conf=80.0, label="Person", frame="base_footprint"):
         return (label, conf, x, y, frame)
@@ -111,25 +120,37 @@ def main():
     time.sleep(4.0)   # people_guard, monitor and TF up
     case("no one around", expect=0.2, status="clear")
     case("person 3 m ahead", front=[person(3.07, 0.0)], expect=0.2, status="clear")
-    case("person 1.2 m ahead: slow", front=[person(1.27, 0.0)], expect=0.06, status="slow: person 1.2 m front")
+    case("person 0.8 m ahead: slow", front=[person(0.87, 0.0)], expect=0.06, status="slow: person 0.8 m front")
     calls = node.stop_calls
-    case("person 0.5 m ahead: stop", front=[person(0.57, 0.0)], expect=0.0, status="stop: person 0.5 m front")
+    case("person 0.4 m ahead: stop", front=[person(0.47, 0.0)], expect=0.0, status="stop: person 0.4 m front")
     ok = node.stop_calls == calls + 1
     results.append(ok)
-    print(f"{'PASS' if ok else 'FAIL'}  arm skill stopped once on entering 0.8 m: {node.stop_calls - calls} call(s)",
+    print(f"{'PASS' if ok else 'FAIL'}  arm skill stopped once on entering 0.5 m: {node.stop_calls - calls} call(s)",
           flush=True)
     
-    case("person 0.5 m behind, driving forward: stop (zones all round)", rear=[person(-0.81, 0.0)], expect=0.0,
-         status="stop: person 0.5 m rear")
-    case("animal 1.0 m to the left: slow", front=[person(0.0, 1.29, label="Animal")], expect=0.06,
-         status="slow: animal 1.0 m left")
-    case("bag 0.5 m ahead: ignored", front=[person(0.57, 0.0, label="Bag")], expect=0.2, status="clear")
-    case("person at confidence 30 %: ignored", front=[person(0.57, 0.0, conf=30.0)], expect=0.2, status="clear")
+    # Zones in direction of travel: ahead when driving forward, behind when reversing, round the turn in place.
+    case("person 0.4 m behind, driving forward: no effect", rear=[person(-0.71, 0.0)], expect=0.2,
+         status="stop: person 0.4 m rear")
+    case("person 0.4 m behind, reversing: stop", rear=[person(-0.71, 0.0)], linear=-0.2, expect=0.0)
+    case("person 0.8 m behind, reversing: slow", rear=[person(-1.11, 0.0)], linear=-0.2, expect=-0.06,
+         status="slow: person 0.8 m rear")
+    case("person 0.3 m behind, turning in place (centre 0.61 m from the turning centre): stop",
+         rear=[person(-0.61, 0.0)], linear=0.0, angular=0.5, expect=0.0, expect_ang=0.0)
+    case("person 0.6 m behind, turning in place (centre 0.91 m): slow", rear=[person(-0.91, 0.0)], linear=0.0,
+         angular=0.5, expect=0.0, expect_ang=0.15)
+    case("person 1.3 m behind, turning in place: no effect", rear=[person(-1.61, 0.0)], linear=0.0, angular=0.5,
+         expect=0.0, expect_ang=0.5)
+    case("animal 0.8 m to the left, driving forward: no effect (beside the path)",
+         front=[person(-0.05, 1.09, label="Animal")], expect=0.2, status="slow: animal 0.8 m left")
+    case("animal ahead-left (x 0.6, y 0.9), driving forward: slow", front=[person(0.6, 0.9, label="Animal")],
+         expect=0.06, status="slow: animal")
+    case("bag 0.4 m ahead: ignored", front=[person(0.47, 0.0, label="Bag")], expect=0.2, status="clear")
+    case("person at confidence 30 %: ignored", front=[person(0.47, 0.0, conf=30.0)], expect=0.2, status="clear")
     case("rear ZED silent: base held (fail-safe)", silent=["rear"], expect=0.0, status="stop: detection silent",
          seconds=3.0)
     case("rear ZED back", expect=0.2, status="clear", seconds=3.0)
-    case("person 0.5 m ahead of the front ZED (its own frame, through TF): stop",
-         front=[person(0.5, 0.0, frame="zed_front_camera_link")], expect=0.0, status="stop: person")
+    case("person 0.4 m ahead of the front ZED (its own frame, through TF): stop",
+         front=[person(0.4, 0.0, frame="zed_front_camera_link")], expect=0.0, status="stop: person")
     case("everyone gone", expect=0.2, status="clear")
 
     node.cmd = Twist()

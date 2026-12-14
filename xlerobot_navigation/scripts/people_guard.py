@@ -9,18 +9,18 @@ Reads ZED SDK object detections (zed_msgs/ObjectsStamped, positions in each came
         from front and rear ZED, keeps people and animals above min_confidence,
         moves them into base_footprint (TF) and publishes them as a point cloud at publish_rate.
     Collision monitor reads that cloud as its `people` source:
-        slow to 30 % while one is within ~1.5 m of robot's outline,
-        stop within ~0.8 m (zones people_slow, people_stop).
+        slow to 30 % while one is within 1.0 m in the direction of travel, stop within 0.5 m
+        (zones people_slow, people_stop: ahead driving forward, behind reversing, round the turn in place).
     So it limits every velocity source as lidar zones do (Nav2, docking, Foxglove, keyboard)
         and docking's toggle switches it off with the rest.
 Fail-safe: cloud is published only while every object topic has sent a message within topic_timeout
     (ZED wrapper publishes a list each frame, empty or not);
     if a ZED or its detection stops, cloud stops and collision monitor's source timeout stops base.
-Arms: when a person or animal comes within stop_distance of robot's outline,
+Arms: when a person or animal comes within stop_distance of robot's outline (all round: arms reach sideways),
     skills/stop_skill (skill runner) is called once; runner ends run and glides arms home slowly.
     (A hold-in-place pause would need the runner.)
 Planner: safety/people (std_msgs/String, latched):
-    "clear", or "slow: person 1.2 m front" / "stop: animal 0.6 m rear", so agent can say it waits until the way is clear.
+    "clear", or "slow: person 0.8 m front" / "stop: animal 0.4 m rear", so agent can say it waits until the way is clear.
 Distances are to robot's outline (base_footprint: front bar x +0.07, back bar x -0.31, sides y +-0.29),
     same footprint as safety layer 1.
 """
@@ -112,8 +112,8 @@ class PeopleGuard(Node):
         self.declare_parameter("publish_rate", 10.0)
         self.declare_parameter("topic_timeout", 1.0)       # s: a silent object topic stops cloud (fail-safe)
         self.declare_parameter("max_age", 0.5)             # s: detections older than this are dropped
-        self.declare_parameter("stop_distance", 0.8)       # m to outline: arms stopped, status "stop"
-        self.declare_parameter("slow_distance", 1.5)       # m to outline: status "slow"
+        self.declare_parameter("stop_distance", 0.5)       # m to outline: arms stopped, status "stop"
+        self.declare_parameter("slow_distance", 1.0)       # m to outline: status "slow"
         self.declare_parameter("stop_arms", True)
         p = {n: self.get_parameter(n).value for n in ("labels", "min_confidence", "base_frame", "topic_timeout",
                                                       "max_age", "stop_distance", "slow_distance", "stop_arms")}

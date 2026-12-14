@@ -21,10 +21,14 @@
 # Docking's final approach drives up to the workbench: nav_skills.py switches the monitor off for that phase
 #   (/collision_monitor/toggle) and back on when docking ends.
 # Safety layer 2 (robot.launch.py people:=true; off otherwise): ZED person / animal detections (people_guard.py, both
-#   ZEDs with zed.launch.py detect:=true) arrive as the `people` point cloud; zones people_slow (30 % within ~1.5 m of
-#   the outline) and people_stop (within ~0.8 m) read only that source, the lidar zones only the scan. Rectangles around
-#   the outline (corners reach ~1.4x further). people_guard.py stops publishing when a ZED goes silent: source timeout
-#   -> stop.
+#   ZEDs with zed.launch.py detect:=true) arrive as the `people` point cloud. In the direction of travel, as the lidar
+#   zones: people_slow (30 %) within 1.0 m ahead of the front bar when driving forward (behind the back bar when
+#   reversing), people_stop within 0.5 m; the bands reach as far to the sides (curves, people stepping in). People
+#   beside the robot don't act on straight driving (Dec 13: the user seated behind stopped it going forward). Turning
+#   in place: octagons round the turning centre (the footprint sweeps 0.42 m): stop with a person's centre within
+#   ~0.7 m, slow within ~1.0 m (min_points 4 of a detection's 9 = about its centre inside; the approach polygon stays
+#   lidar-only, it'd need half a person inside). The people zones read only that source, stop / slow only the scan.
+#   people_guard.py stops publishing when a ZED goes silent: source timeout -> stop.
 collision_monitor:
   ros__parameters:
     base_frame_id: "base_footprint"
@@ -108,25 +112,63 @@ collision_monitor:
       visualize: true
       polygon_pub_topic: "collision_monitor/footprint"
       enabled: true
-    people_slow:                         # safety layer 2: a person / animal within ~1.5 m of outline: 30 %
-      type: "polygon"
+    people_slow:                         # safety layer 2: person / animal within 1.0 m in direction of travel: 30 %
+      type: "velocity_polygon"
+      sources_names: ["people"]
       action_type: "slowdown"
       slowdown_ratio: 0.3
-      points: "[[1.57, 1.79], [1.57, -1.79], [-1.81, -1.79], [-1.81, 1.79]]"   # outline + 1.5 m
-      sources_names: ["people"]
       min_points: 4                      # people_guard.py: 9 points per detection
+      holonomic: false
       visualize: true
       polygon_pub_topic: "collision_monitor/people_slow_zone"
       enabled: false                     # robot.launch.py people:=true
-    people_stop:                         # within ~0.8 m of outline: stop
-      type: "polygon"
-      action_type: "stop"
-      points: "[[0.87, 1.09], [0.87, -1.09], [-1.11, -1.09], [-1.11, 1.09]]"   # outline + 0.8 m
+      velocity_polygons: ["forward", "backward", "rotation"]
+      forward:                           # ahead of robot
+        points: "[[1.07, 1.29], [1.07, -1.29], [0.07, -1.29], [0.07, 1.29]]"
+        linear_min: 0.005
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+      backward:                          # behind robot
+        points: "[[-0.31, 1.29], [-0.31, -1.29], [-1.31, -1.29], [-1.31, 1.29]]"
+        linear_min: -2.0
+        linear_max: -0.005
+        theta_min: -3.0
+        theta_max: 3.0
+      rotation:                          # turning in place: octagon round the turning centre, flats at 1.0 m
+        points: "[[1.00, 0.41], [0.41, 1.00], [-0.41, 1.00], [-1.00, 0.41], [-1.00, -0.41], [-0.41, -1.00], [0.41, -1.00], [1.00, -0.41]]"
+        linear_min: -0.005
+        linear_max: 0.005
+        theta_min: -3.0
+        theta_max: 3.0
+    people_stop:                         # within 0.5 m in direction of travel: stop (was 0.8 m all round)
+      type: "velocity_polygon"
       sources_names: ["people"]
+      action_type: "stop"
       min_points: 4
+      holonomic: false
       visualize: true
       polygon_pub_topic: "collision_monitor/people_stop_zone"
       enabled: false
+      velocity_polygons: ["forward", "backward", "rotation"]
+      forward:                           # ahead of robot
+        points: "[[0.57, 0.79], [0.57, -0.79], [0.07, -0.79], [0.07, 0.79]]"
+        linear_min: 0.005
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+      backward:                          # behind robot
+        points: "[[-0.31, 0.79], [-0.31, -0.79], [-0.81, -0.79], [-0.81, 0.79]]"
+        linear_min: -2.0
+        linear_max: -0.005
+        theta_min: -3.0
+        theta_max: 3.0
+      rotation:                          # octagon, flats at 0.70 m: a person's edge stays ~0.1 m outside the sweep
+        points: "[[0.70, 0.29], [0.29, 0.70], [-0.29, 0.70], [-0.70, 0.29], [-0.70, -0.29], [-0.29, -0.70], [0.29, -0.70], [0.70, -0.29]]"
+        linear_min: -0.005
+        linear_max: 0.005
+        theta_min: -3.0
+        theta_max: 3.0
     observation_sources: ["scan", "people"]
     scan:
       type: "scan"
