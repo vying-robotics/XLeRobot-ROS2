@@ -1,4 +1,4 @@
-"""xlerobot_ros robot against the real driver node on mock hardware (needs rclpy and LeRobot in one Python)."""
+"""xlerobot_ros robot against real driver node on mock hardware (needs rclpy and LeRobot in one Python)."""
 import threading
 import time
 import unittest
@@ -87,6 +87,26 @@ class XLeRobotROSTests(unittest.TestCase):
         self.robot.send_action({**target, "left_arm_shoulder_pan.pos": start + 40.0})
         time.sleep(0.2)
         self.assertAlmostEqual(self.robot.get_observation()["left_arm_shoulder_pan.pos"], start + 15.0, places=6)
+
+    def test_command_step_cap_ramps_arm_joints_not_grippers(self):
+        robot = XLeRobotROS(XLeRobotROSConfig(max_command_step_deg=8.0))
+        robot.cameras = {}
+        robot.connect()
+        try:
+            obs = robot.get_observation()
+            target = {k: v for k, v in obs.items() if k.endswith(".pos")}
+            start, grip = target["right_arm_elbow_flex.pos"], target["right_arm_gripper.pos"]
+            want = {**target, "right_arm_elbow_flex.pos": start + 30.0, "right_arm_gripper.pos": grip + 12.0}
+            sent = [robot.send_action(want) for _ in range(5)]
+            steps = [round(s["right_arm_elbow_flex.pos"] - start, 6) for s in sent]
+            self.assertEqual(steps, [8.0, 16.0, 24.0, 30.0, 30.0])
+            self.assertAlmostEqual(sent[0]["right_arm_gripper.pos"], grip + 12.0, places=6)   # grippers not capped
+            time.sleep(0.7)                               # previous command stale: cap starts from measured pose
+            back = robot.send_action(target)
+            measured = robot.get_observation()["right_arm_elbow_flex.pos"]
+            self.assertAlmostEqual(back["right_arm_elbow_flex.pos"], measured - 8.0, delta=0.5)
+        finally:
+            robot.disconnect()
 
     def test_camera_frames_republished_for_foxglove(self):
         """Camera frames go out as JPEG on cams/<name>/image/compressed at ~5 Hz.

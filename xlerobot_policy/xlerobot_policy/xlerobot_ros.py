@@ -1,19 +1,19 @@
-"""LeRobot robot `xlerobot_ros`: XLeRobot's arms through the ROS driver (xlerobot_driver), cameras read directly.
+"""LeRobot robot `xlerobot_ros`: XLeRobot's arms through ROS driver (xlerobot_driver), cameras read directly.
 
-xlerobot_driver stays the only owner of the servo buses (docs/skill_runner.md):
+xlerobot_driver stays the only owner of servo buses (docs/skill_runner.md):
     observation: latest /joint_states (arm joints, driver units: degrees, gripper percent) + /base_velocity,
         plus the USB cameras through LeRobot's own camera classes, exactly as xlerobot_2wheels reads them
-    action: arm targets -> /joint_commands (JointState, ROS units). Base velocities are not sent
-        (skills run docked, base stays with twist_mux and Nav2)
+    action: arm targets -> /joint_commands (JointState, ROS units).
+        Base velocities are not sent (skills run docked, base stays with twist_mux and Nav2)
     images: while connected, a thread publishes each camera's newest frame as JPEG on
-        /<image_topic_prefix>/<camera>/image/compressed at ~image_publish_hz, independent of the control loop:
+        /<image_topic_prefix>/<camera>/image/compressed at ~image_publish_hz, independent of control loop:
         Foxglove shows cameras during skills, while Nav2 drives between skills, and when idle.
         Planner can look()
             (same topics as xlerobot_ui's usb_cams.py, which serves them when LeRobot doesn't hold cameras)
 Features and robot_type match xlerobot_2wheels (use_head=false), so recorded episodes merge with earlier datasets
 Run xlerobot_driver with write_joints_on_arrival:=true (no timer between command and bus write)
 
-Importing this module registers the robot type: RobotConfig `--robot.type=xlerobot_ros`
+Importing this module registers robot type: RobotConfig `--robot.type=xlerobot_ros`
 """
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -33,9 +33,11 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, JointState
 from xlerobot_driver.conversions import (
     ARM_JOINTS,
+    GRIPPER_JOINTS,
     hardware_to_ros_position,
     ros_to_hardware_position,
 )
+from xlerobot_policy.step_limit import limit_steps
 
 BASE_KEYS = ("x.vel", "theta.vel")
 
@@ -53,6 +55,11 @@ class XLeRobotROSConfig(RobotConfig):
     image_topic_prefix: str = "cams"
     image_publish_hz: float = 5.0
     image_jpeg_quality: int = 70
+    # Cap on each arm joint's change from previous command, degrees (grippers exempt); None: off.
+    #   Smooths seams between served chunks (step_limit.py); driver's own 15 deg bound stays.
+    max_command_step_deg: float | None = None
+    # Previous command older than this (between runs, after a hold): cap starts from the measured position
+    command_reference_timeout_s: float = 0.5
 
 
 class XLeRobotROS(Robot):
@@ -77,6 +84,8 @@ class XLeRobotROS(Robot):
         self._image_pubs: dict[str, Any] = {}
         self._image_thread: threading.Thread | None = None
         self._image_stop = threading.Event()
+        self._last_command: dict[str, float] = {}           # "<joint>.pos" -> driver units, after step cap
+        self._last_command_time = 0.0
 
     @cached_property
     def observation_features(self) -> dict[str, type | tuple]:
@@ -187,14 +196,24 @@ class XLeRobotROS(Robot):
     def send_action(self, action: dict[str, Any]) -> dict[str, Any]:
         if self._node is None:
             raise ConnectionError(f"{self} is not connected")
+        targets = {f"{j}.pos": float(action[f"{j}.pos"]) for j in ARM_JOINTS if f"{j}.pos" in action}
+        if self.config.max_command_step_deg:
+            now = time.monotonic()
+            with self._lock:
+                fresh = now - self._last_command_time <= self.config.command_reference_timeout_s
+                reference = dict(self._last_command if fresh else self._positions)
+            targets = limit_steps(targets, reference, self.config.max_command_step_deg,
+                                  exempt=frozenset(f"{j}.pos" for j in GRIPPER_JOINTS))
+            with self._lock:
+                self._last_command, self._last_command_time = {**self._last_command, **targets}, now
         msg = JointState()
         msg.header.stamp = self._node.get_clock().now().to_msg()
-        for j in ARM_JOINTS:
-            if f"{j}.pos" in action:
-                msg.name.append(j)
-                msg.position.append(hardware_to_ros_position(j, float(action[f"{j}.pos"])))
+        for key, value in targets.items():
+            joint = key[:-len(".pos")]
+            msg.name.append(joint)
+            msg.position.append(hardware_to_ros_position(joint, value))
         self._commands.publish(msg)   # driver bounds each step (max_relative_target_degrees) and writes on arrival
-        return {**{k: v for k, v in action.items() if k.endswith(".pos")}, **dict.fromkeys(BASE_KEYS, 0.0)}
+        return {**targets, **dict.fromkeys(BASE_KEYS, 0.0)}   # recorded actions: what was sent
 
     def hold(self) -> None:
         pass   # driver keeps arms at their last target
