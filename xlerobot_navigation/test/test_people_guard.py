@@ -39,6 +39,15 @@ def test_side_and_zone():
     assert pg.zone(2.0, 0.8, 1.5) == "clear"
 
 
+def test_arm_stop_ignores_rear_unless_asked():
+    found = [(0.15, "person", "rear"), (0.8, "person", "left"), (1.5, "animal", "front")]
+    assert pg.arm_nearest(found) == (0.8, "person", "left")
+    assert pg.arm_nearest(found, rear=True) == (0.15, "person", "rear") # person to the rear doesn't count
+    assert pg.arm_nearest([(0.2, "person", "rear")]) is None
+    assert pg.arm_nearest([]) is None
+    assert pg.arm_nearest([(0.4, "person", "right"), (0.3, "person", "front")]) == (0.3, "person", "front")
+
+
 def test_disc_has_enough_points_for_min_points():
     pts = pg.disc(1.0, 2.0)
     assert len(pts) == 9                                     # collision monitor zones need 4

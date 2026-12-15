@@ -16,8 +16,11 @@ Reads ZED SDK object detections (zed_msgs/ObjectsStamped, positions in each came
 Fail-safe: cloud is published only while every object topic has sent a message within topic_timeout
     (ZED wrapper publishes a list each frame, empty or not);
     if a ZED or its detection stops, cloud stops and collision monitor's source timeout stops base.
-Arms: when a person or animal comes within stop_distance of robot's outline (all round: arms reach sideways),
-    skills/stop_skill (skill runner) is called once; runner ends run and glides arms home slowly.
+Arms: when a person or animal comes within stop_distance of robot's outline in front or at the sides (arms reach
+    forward and sideways, not behind the back bar), skills/stop_skill (skill runner) is called once; runner ends run
+    and glides arms home slowly.
+    Rear detections don't count for the arms (stop_arms_rear: false).
+    Status and driving zones still count them.
     (A hold-in-place pause would need the runner.)
 Planner: safety/people (std_msgs/String, latched):
     "clear", or "slow: person 0.8 m front" / "stop: animal 0.4 m rear", so agent can say it waits until the way is clear.
@@ -61,6 +64,11 @@ def side(x: float, y: float, footprint=FOOTPRINT) -> str:
     x_min, x_max, y_min, y_max = footprint
     over = {"front": x - x_max, "rear": x_min - x, "left": y - y_max, "right": y_min - y}
     return max(over, key=over.get)
+
+
+def arm_nearest(found, rear: bool = False):
+    """Nearest (distance, label, side) the arm stop counts: rear ones only if rear (arms can't reach behind)."""
+    return min((f for f in found if rear or f[2] != "rear"), default=None)
 
 
 def zone(distance: float, stop_distance: float, slow_distance: float) -> str:
@@ -115,8 +123,10 @@ class PeopleGuard(Node):
         self.declare_parameter("stop_distance", 0.5)       # m to outline: arms stopped, status "stop"
         self.declare_parameter("slow_distance", 1.0)       # m to outline: status "slow"
         self.declare_parameter("stop_arms", True)
+        self.declare_parameter("stop_arms_rear", False)    # rear detections stop arms too (off: they can't reach)
         p = {n: self.get_parameter(n).value for n in ("labels", "min_confidence", "base_frame", "topic_timeout",
-                                                      "max_age", "stop_distance", "slow_distance", "stop_arms")}
+                                                      "max_age", "stop_distance", "slow_distance", "stop_arms",
+                                                      "stop_arms_rear")}
         self.p = p
         self.tf = Buffer()
         TransformListener(self.tf, self)
@@ -175,22 +185,23 @@ class PeopleGuard(Node):
         recent = [d for dets in self.detections.values() for d in dets if now - d[0] <= self.p["max_age"]]
         points = [pt for _, x, y, _ in recent for pt in disc(x, y)]
         self.cloud_pub.publish(cloud_msg(points, self.p["base_frame"], self.get_clock().now().to_msg()))
-        nearest = min(((outline_distance(x, y), label, side(x, y)) for _, x, y, label in recent), default=None)
-        
+        found = [(outline_distance(x, y), label, side(x, y)) for _, x, y, label in recent]
+        nearest = min(found, default=None)
         if nearest is None:
             self.publish_status("clear")
-            self.was_stop = False
-            return
+        else:
+            dist, label, where = nearest
+            z = zone(dist, self.p["stop_distance"], self.p["slow_distance"])
+            self.publish_status("clear" if z == "clear" else f"{z}: {label} {dist:.1f} m {where}")
         
-        dist, label, where = nearest
-        z = zone(dist, self.p["stop_distance"], self.p["slow_distance"])
-        self.publish_status("clear" if z == "clear" else f"{z}: {label} {dist:.1f} m {where}")
-        
-        if z == "stop" and not self.was_stop and self.p["stop_arms"] and self.stop_skill.service_is_ready():
+        arm = arm_nearest(found, self.p["stop_arms_rear"])
+        arm_stop = arm is not None and zone(arm[0], self.p["stop_distance"], self.p["slow_distance"]) == "stop"
+        if arm_stop and not self.was_stop and self.p["stop_arms"] and self.stop_skill.service_is_ready():
+            dist, label, where = arm
             self.stop_skill.call_async(Trigger.Request())
             self.get_logger().info(f"{label} {dist:.2f} m {where}: skill stopped")
         
-        self.was_stop = z == "stop"
+        self.was_stop = arm_stop
 
     def publish_status(self, text):
         if text != self.status:
