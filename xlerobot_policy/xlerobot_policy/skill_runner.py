@@ -240,6 +240,7 @@ class SkillRunner(Node):
                 return result
             self.started = time.monotonic()   # the run's clock starts once its policy is up
         self.set_phase("running", goal_handle)
+        saved_before = self.session.episodes_recorded()   # this run's episode is the next one (-1: not recording)
         if not self.session.start(task):
             result.outcome, result.detail = "failed", f"session refused task '{task}'"
             return result
@@ -273,6 +274,7 @@ class SkillRunner(Node):
                     self.set_phase("running", goal_handle)
             self.feedback(goal_handle, last_answer)
 
+        accepted = False
         if outcome != "failed":   # every ending returns the arms to rest
             self.set_phase("resetting", goal_handle)
             self.reset_done.clear()
@@ -283,8 +285,19 @@ class SkillRunner(Node):
                 outcome, detail = "failed", "arms did not report back at rest"
         result.outcome, result.detail = outcome, detail or last_answer
         result.duration_s = time.monotonic() - self.started
-        result.episode = self.session.episodes_recorded() - 1 if goal.record else -1
+        result.episode = self.episode_index(goal, saved_before, accepted)
         return result
+
+    def episode_index(self, goal, saved_before: int, save_requested: bool) -> int:
+        """Return run's episode: the one saved after saved_before episodes, also while its save is still running.
+
+        Counting after run (total - 1) gave the previous run's episode when reset timed out before save finished.
+        """
+        if not goal.record or saved_before < 0:
+            return -1
+        if self.session.episodes_recorded() > saved_before or save_requested:
+            return saved_before
+        return -1
 
     def glide_home(self, rest: list[float], seconds: float) -> None:
         """Move arm joints from where they are to run's start pose (smoothstep, 30 Hz), grippers left as they are.

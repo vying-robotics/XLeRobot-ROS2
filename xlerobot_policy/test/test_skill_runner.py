@@ -51,6 +51,8 @@ class FakeSession:
         threading.Thread(target=self.loop, daemon=True).start()
         self.failed = None
         self.runs_file = ""
+        self.episodes = -1                          # episodes saved (-1: not recording)
+        self.reset_s, self.save_s = 0.2, 0.1        # reset_done and episode save arrive after these
 
     def loop(self):
         angle, step = 0.0, 1.0
@@ -77,7 +79,9 @@ class FakeSession:
     def reset(self):
         self.moving.clear()
         self.pub.publish(JointState(name=["left_arm_elbow_flex"], position=[0.0]))   # reset drives the arms home
-        threading.Timer(0.2, self.on_event, ("reset_done", None)).start()
+        threading.Timer(self.reset_s, self.on_event, ("reset_done", None)).start()
+        if self.episodes >= 0:
+            threading.Timer(self.save_s, lambda: setattr(self, "episodes", self.episodes + 1)).start()
         return True   # LeRobotSession.reset() returns True once accepted (see test_session_reset_accepted)
 
     def ask(self, question):
@@ -86,7 +90,7 @@ class FakeSession:
         return "queued"
 
     def episodes_recorded(self):
-        return -1
+        return self.episodes
 
     def close(self):
         self.closed = True
@@ -127,10 +131,10 @@ class SkillRunnerTests(unittest.TestCase):
         cls.driver.close()
         rclpy.shutdown()
 
-    def run_skill(self, skill, timeout=10.0):
+    def run_skill(self, skill, timeout=10.0, record=False):
         done = threading.Event()
         box = {}
-        future = self.client.send_goal_async(RunSkill.Goal(skill=skill))
+        future = self.client.send_goal_async(RunSkill.Goal(skill=skill, record=record))
 
         def on_goal(f):
             handle = f.result()
@@ -180,6 +184,22 @@ class SkillRunnerTests(unittest.TestCase):
                 self.assertEqual(self.runner.refusal(goal, skill), expected)
         finally:
             self.runner.set_parameters([Parameter("check_docked", value=False)])
+
+    def test_episode_numbered_at_start(self):
+        """Recorded run gets the episode saved after earlier ones, also when its reset times out before save."""
+        try:
+            self.session.episodes = 3
+            self.assertEqual(self.run_skill("no_check", record=True).episode, 3)           # saved at once
+            self.session.reset_s, self.session.save_s = 2.5, 2.2                           # reset_timeout_s 2.0
+            r = self.run_skill("no_check", record=True)
+            self.assertEqual((r.outcome, r.detail), ("failed", "arms did not report back at rest"))
+            self.assertEqual(r.episode, 4)                                                 # not 3 (count before save)
+            time.sleep(0.6)   # late reset_done and save land
+            self.session.reset_s, self.session.save_s = 0.2, 0.1
+            self.assertEqual(self.run_skill("no_check").episode, -1)                       # not recorded
+        finally:
+            time.sleep(0.6)
+            self.session.episodes, self.session.reset_s, self.session.save_s = -1, 0.2, 0.1
 
     def test_stalled_away_from_rest(self):
         """Holding still away from start pose ends the run as stalled, not succeeded."""
