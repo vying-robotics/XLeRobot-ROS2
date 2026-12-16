@@ -5,8 +5,8 @@
 # Footprint (base_footprint, docs/hardware.md + caster bars, user Dec 9): front x +0.07 (bar; cart +0.027, wheels
 #   +0.062), back x -0.31 (bar; cart -0.267), sides y +-0.29. The base turns about base_footprint's origin.
 # Zones in the direction of travel only (margins all round would be ~1.1 m wide, more than a door):
-#   forward: slow (x 0.3) within 0.60 m of the front bar, stop within 0.25 m; 0.29 m a side = the robot's own width,
-#     so a 66 cm doorway leaves 4 cm a side (Dec 9: +-0.31 stopped the robot at the bathroom door);
+#   forward: slow (x 0.3) within 0.60 m of the robot, stop within 0.25 m; 0.29 m a side = robot width,
+#     so a 66 cm doorway leaves 4 cm a side; forward slow zone reaches 4 cm past robot's sides;
 #   backward: the same behind the back bar;
 #   turning: `approach` polygon (footprint itself, no margin) is simulated along commanded motion for 1 s;
 #     velocity scaled down so a collision stays >= 1 s away, to zero at contact.
@@ -82,8 +82,8 @@ collision_monitor:
       polygon_pub_topic: "collision_monitor/slow_zone"
       enabled: true
       velocity_polygons: ["forward", "backward", "rotation"]
-      forward:                           # 0.60 m ahead of front bar, 7 cm wider a side
-        points: "[[0.67, 0.36], [0.67, -0.36], [0.07, -0.36], [0.07, 0.36]]"
+      forward:                           # 0.60 m ahead of robot, 4 cm wider a side
+        points: "[[0.67, 0.33], [0.67, -0.33], [0.07, -0.33], [0.07, 0.33]]"
         linear_min: 0.005
         linear_max: 2.0
         theta_min: -3.0
