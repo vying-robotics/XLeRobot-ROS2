@@ -16,6 +16,13 @@ Safety: go_to is refused while robot is within keep_out_radius of the docked pos
 
 Stop cancels every action that can move the base (navigate, path following, behaviors, docking) and sends zero velocity
 
+Doors (optional, places file):
+    door_names, door_<name> [x_out, y_out, x_in, y_in]
+    (two points on door's axis, outside and inside, clear of any threshold ramp)
+    and door_<name>_region [xmin, ymin, xmax, ymax] (box of room behind it).
+    go_to between the two sides passes both door points (navigate_through_poses),
+    and dock from inside leaves through them first: robot crosses straight and centered, turns only clear of threshold
+
 Safety layer 1 (robot.launch.py safety:=true): collision monitor would stop docking's final approach to workbench,
     so dock switches it off once docking reaches staging pose (INITIAL_PERCEPTION).
     It switches it back on when docking ends (any outcome), and on stop.
@@ -25,7 +32,7 @@ import math
 
 from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
-from nav2_msgs.action import DockRobot, NavigateToPose, UndockRobot
+from nav2_msgs.action import DockRobot, NavigateThroughPoses, NavigateToPose, UndockRobot
 from nav2_msgs.srv import Toggle
 import rclpy
 from rclpy.action import ActionClient
@@ -37,12 +44,41 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformListener
 
-ACTIONS = {"navigate": (NavigateToPose, "navigate_to_pose"), "dock": (DockRobot, "dock_robot"),
-           "undock": (UndockRobot, "undock_robot")}
+ACTIONS = {"navigate": (NavigateToPose, "navigate_to_pose"),
+           "through": (NavigateThroughPoses, "navigate_through_poses"),
+           "dock": (DockRobot, "dock_robot"), "undock": (UndockRobot, "undock_robot")}
 # Every action that can drive the base (stop cancels all of them, including goals sent from elsewhere)
 MOTION_ACTIONS = ("navigate_to_pose", "navigate_through_poses", "follow_path", "spin", "backup", "drive_on_heading",
                   "assisted_teleop", "dock_robot", "undock_robot")
 STATUS_NAMES = {4: "succeeded", 5: "canceled", 6: "aborted"}
+
+
+def in_box(xy, box) -> bool:
+    return box[0] <= xy[0] <= box[2] and box[1] <= xy[1] <= box[3]
+
+
+def door_route(doors: dict, start, goal) -> list:
+    """Return via poses (x, y, yaw deg) through doors between start and goal (x, y): exits first, then entries.
+
+    doors: name -> ((x_out, y_out), (x_in, y_in), region box); crossing one passes both its points along its axis.
+    """
+    exits, entries = [], []
+    for (xo, yo), (xi, yi), box in doors.values():
+        yaw_in = math.degrees(math.atan2(yi - yo, xi - xo))
+        if in_box(start, box) and not in_box(goal, box):
+            exits += [(xi, yi, yaw_in + 180.0), (xo, yo, yaw_in + 180.0)]
+        elif in_box(goal, box) and not in_box(start, box):
+            entries += [(xo, yo, yaw_in), (xi, yi, yaw_in)]
+    return exits + entries
+
+
+def map_pose(x: float, y: float, yaw_deg: float) -> PoseStamped:
+    p = PoseStamped()
+    p.header.frame_id = "map"
+    p.pose.position.x, p.pose.position.y = float(x), float(y)
+    p.pose.orientation.z = math.sin(math.radians(yaw_deg) / 2)
+    p.pose.orientation.w = math.cos(math.radians(yaw_deg) / 2)
+    return p
 
 
 class NavSkills(Node):
@@ -55,6 +91,11 @@ class NavSkills(Node):
         self.max_pose_std = self.declare_parameter("max_pose_std", 0.15).value
         names = self.declare_parameter("place_names", ["workbench_front"]).value
         self.places = {n: list(self.declare_parameter(f"place_{n}", [0.0, 0.0, 0.0]).value) for n in names}
+        self.doors = {}                                             # name -> ((x_out, y_out), (x_in, y_in), region box)
+        for n in self.declare_parameter("door_names", [""]).value:  # [""]: no doors (ROS can't type an empty list)
+            if n:
+                xo, yo, xi, yi = self.declare_parameter(f"door_{n}", [0.0, 0.0, 0.0, 0.0]).value
+                self.doors[n] = ((xo, yo), (xi, yi), list(self.declare_parameter(f"door_{n}_region", [0.0] * 4).value))
 
         cb = ReentrantCallbackGroup()
         self.actions = {k: ActionClient(self, t, name, callback_group=cb) for k, (t, name) in ACTIONS.items()}
@@ -91,13 +132,21 @@ class NavSkills(Node):
         self.status_pub.publish(String(data=text))
 
     def reply(self, res, ok: bool, text: str):
-        res.success, res.message = ok, text
         self.report(text)
+        if res is None:   # chained step, no service call to answer
+            return None
+        res.success, res.message = ok, text
         return res
 
     # Skills
     def on_dock(self, res):
         goal = DockRobot.Goal(dock_id=self.dock_id, navigate_to_staging_pose=True)
+        xy = self.robot_xy()
+        vias = door_route(self.doors, xy, self.dock_xy) if xy is not None else []
+        if vias:   # out through door first: docking's own drive to staging pose takes shortest path
+            leg = NavigateThroughPoses.Goal(poses=[map_pose(*v) for v in vias])
+            return self.start(res, "through", leg, "leave room for dock",
+                              then=lambda: self.start(None, "dock", goal, f"dock at {self.dock_id}"))
         return self.start(res, "dock", goal, f"dock at {self.dock_id}")
 
     def on_undock(self, res):
@@ -114,13 +163,12 @@ class NavSkills(Node):
         if dist < self.keep_out:
             return self.reply(res, False, f"go_to {name} refused: {dist:.2f} m from the dock, undock first")
         x, y, yaw_deg = self.places[name]
-
-        goal = NavigateToPose.Goal()
-        goal.pose = PoseStamped()
-        goal.pose.header.frame_id = "map"
-        goal.pose.pose.position.x, goal.pose.pose.position.y = float(x), float(y)
-        goal.pose.pose.orientation.z = math.sin(math.radians(yaw_deg) / 2)
-        goal.pose.pose.orientation.w = math.cos(math.radians(yaw_deg) / 2)
+        vias = door_route(self.doors, self.robot_xy(), (x, y))
+        if vias:
+            self.get_logger().info(f"go_to {name}: through {len(vias) // 2} door(s) via {vias}")
+            goal = NavigateThroughPoses.Goal(poses=[map_pose(*v) for v in vias] + [map_pose(x, y, yaw_deg)])
+            return self.start(res, "through", goal, f"go_to {name}")
+        goal = NavigateToPose.Goal(pose=map_pose(x, y, yaw_deg))
         return self.start(res, "navigate", goal, f"go_to {name}")
 
     def on_stop(self, res):
@@ -161,7 +209,8 @@ class NavSkills(Node):
             self.set_safety(False)
 
     # Actions
-    def start(self, res, kind: str, goal, label: str):
+    def start(self, res, kind: str, goal, label: str, then=None):
+        """Send goal; then() runs once it succeeds (next leg of a chained skill)."""
         if self.busy:
             return self.reply(res, False, f"{label} refused: busy with {self.busy} (stop first)")
 
@@ -172,19 +221,19 @@ class NavSkills(Node):
         self.busy = label
         feedback = self.on_dock_feedback if kind == "dock" else None
         client.send_goal_async(goal, feedback_callback=feedback).add_done_callback(
-            lambda f: self.on_goal_response(f, label))
+            lambda f: self.on_goal_response(f, label, then))
         return self.reply(res, True, f"started: {label}")
 
-    def on_goal_response(self, future, label: str):
+    def on_goal_response(self, future, label: str, then=None):
         handle = future.result()
         if not handle.accepted:
             self.busy = None
             self.set_safety(True)
             self.report(f"{label}: rejected")
             return
-        handle.get_result_async().add_done_callback(lambda f: self.on_result(f, label))
+        handle.get_result_async().add_done_callback(lambda f: self.on_result(f, label, then))
 
-    def on_result(self, future, label: str):
+    def on_result(self, future, label: str, then=None):
         wrapped = future.result()
         error = getattr(wrapped.result, "error_code", 0)
         text = f"{label}: {STATUS_NAMES.get(wrapped.status, wrapped.status)}" + (f" (error {error})" if error else "")
@@ -193,13 +242,19 @@ class NavSkills(Node):
             self.busy = None
         self.set_safety(True)
         self.report(text)
+        if then is not None and wrapped.status == 4:   # succeeded: next leg
+            then()
 
-    def distance_to_dock(self):
+    def robot_xy(self):
         try:
             t = self.buf.lookup_transform("map", "base_footprint", rclpy.time.Time())
         except Exception:  # noqa: BLE001 - no localization yet
             return None
-        return math.hypot(t.transform.translation.x - self.dock_xy[0], t.transform.translation.y - self.dock_xy[1])
+        return t.transform.translation.x, t.transform.translation.y
+
+    def distance_to_dock(self):
+        xy = self.robot_xy()
+        return None if xy is None else math.hypot(xy[0] - self.dock_xy[0], xy[1] - self.dock_xy[1])
 
 
 def main():

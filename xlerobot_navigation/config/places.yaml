@@ -11,3 +11,10 @@ nav_skills:
     place_names: [workbench_front]
     # [x, y, yaw in degrees]
     place_workbench_front: [-0.7, 0.0, 0.0]   # docking staging pose, 0.7 m in front of the dock, facing it
+    # Doors (optional): go_to across a door passes both points on its axis
+    #   (outside, inside: clear of any threshold ramp), dock from inside leaves through them first;
+    #   region = box of room behind the door.
+    # Example:
+    # door_names: [bedroom]
+    # door_bedroom: [2.6, -2.3, 2.6, -1.2]             # x_out, y_out, x_in, y_in
+    # door_bedroom_region: [2.2, -1.5, 4.8, 2.4]       # xmin, ymin, xmax, ymax
