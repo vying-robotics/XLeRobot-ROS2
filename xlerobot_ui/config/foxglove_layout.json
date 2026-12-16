@@ -166,33 +166,33 @@
       "buttonColor": "#d32f2f",
       "editingMode": false
     },
-    "CallService!front": {
-      "serviceName": "/skills/go_to_workbench_front",
+    "CallService!living_room": {
+      "serviceName": "/skills/go_to_living_room",
       "requestPayload": "{}",
       "layout": "vertical",
       "timeoutSeconds": 10,
-      "buttonText": "Go: workbench front",
-      "buttonTooltip": "call /skills/go_to_workbench_front",
+      "buttonText": "Go: living room",
+      "buttonTooltip": "call /skills/go_to_living_room",
       "buttonColor": "#388e3c",
       "editingMode": false
     },
-    "CallService!center": {
-      "serviceName": "/skills/go_to_room_center",
+    "CallService!dining_room": {
+      "serviceName": "/skills/go_to_dining_room",
       "requestPayload": "{}",
       "layout": "vertical",
       "timeoutSeconds": 10,
-      "buttonText": "Go: room center",
-      "buttonTooltip": "call /skills/go_to_room_center",
+      "buttonText": "Go: dining room",
+      "buttonTooltip": "call /skills/go_to_dining_room",
       "buttonColor": "#388e3c",
       "editingMode": false
     },
-    "CallService!left": {
-      "serviceName": "/skills/go_to_room_left",
+    "CallService!bedroom": {
+      "serviceName": "/skills/go_to_bedroom",
       "requestPayload": "{}",
       "layout": "vertical",
       "timeoutSeconds": 10,
-      "buttonText": "Go: room left",
-      "buttonTooltip": "call /skills/go_to_room_left",
+      "buttonText": "Go: bedroom",
+      "buttonTooltip": "call /skills/go_to_bedroom",
       "buttonColor": "#388e3c",
       "editingMode": false
     },
@@ -264,10 +264,10 @@
             "splitPercentage": 34
           },
           "second": {
-            "first": "CallService!front",
+            "first": "CallService!living_room",
             "second": {
-              "first": "CallService!center",
-              "second": "CallService!left",
+              "first": "CallService!dining_room",
+              "second": "CallService!bedroom",
               "direction": "row"
             },
             "direction": "row",
