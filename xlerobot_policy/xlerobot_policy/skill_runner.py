@@ -29,7 +29,6 @@ from pathlib import Path
 import threading
 import time
 
-from geometry_msgs.msg import PoseWithCovarianceStamped
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -39,6 +38,7 @@ from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
+from tf2_ros import Buffer, TransformListener
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_interfaces.msg import SkillRun
 from xlerobot_interfaces.srv import LabelRun
@@ -79,7 +79,6 @@ class SkillRunner(Node):
         self.answered = threading.Event()
         self.still = deque()      # (time, joint vector) over longest window any skill uses
         self.keep_s = max(max(sk["still_window_s"], sk["stall_s"]) for sk in self.skills.values())
-        self.map_xy: tuple[float, float] | None = None
         self.phase, self.skill_name, self.last_outcome, self.started = "idle", "", "", 0.0
         self.last_run: dict | None = None   # runs.csv path and row time of last run, for label_run
 
@@ -89,7 +88,10 @@ class SkillRunner(Node):
         self.command_pub = self.create_publisher(JointState, "joint_commands", 10)   # glide home before save
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data,
                                  callback_group=self.cb)
-        self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_amcl_pose, 10, callback_group=self.cb)
+        # docked check: robot's map position from TF (map -> base_footprint), as nav_skills reads it;
+        #   AMCL's pose topic is latched (a volatile subscription never got it) and stale (sent only after moving)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         ActionServer(self, RunSkill, "skills/run_skill", execute_callback=self.execute, goal_callback=self.on_goal,
                      cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=self.cb)
         self.client = ActionClient(self, RunSkill, "skills/run_skill", callback_group=self.cb)
@@ -123,8 +125,13 @@ class SkillRunner(Node):
         while self.still and now - self.still[0][0] > self.keep_s:
             self.still.popleft()
 
-    def on_amcl_pose(self, msg: PoseWithCovarianceStamped) -> None:
-        self.map_xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
+    def map_xy(self) -> tuple[float, float] | None:
+        """Robot's position in map (map -> base_footprint); None without localization."""
+        try:
+            t = self.tf_buffer.lookup_transform("map", "base_footprint", rclpy.time.Time())
+        except Exception:  # noqa: BLE001 - no localization yet
+            return None
+        return t.transform.translation.x, t.transform.translation.y
 
     def motion(self, window_s: float) -> float | None:
         """Largest range of any arm joint (deg) over last window_s seconds. None until window is covered."""
@@ -321,9 +328,10 @@ class SkillRunner(Node):
         if self.session.failed:
             return "policy session failed: restart the skill runner"
         if skill["require_docked"] and self.get_parameter("check_docked").value:
-            if self.map_xy is None:
+            xy = self.map_xy()
+            if xy is None:
                 return "not docked: no map pose (localization running?)"
-            dx, dy = (a - b for a, b in zip(self.map_xy, self.get_parameter("dock_xy").value))
+            dx, dy = (a - b for a, b in zip(xy, self.get_parameter("dock_xy").value))
             if math.hypot(dx, dy) > self.get_parameter("docked_tolerance").value:
                 return f"not docked: {100 * math.hypot(dx, dy):.0f} cm from the dock"
         return ""

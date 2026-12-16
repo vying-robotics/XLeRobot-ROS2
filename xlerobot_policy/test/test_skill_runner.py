@@ -7,12 +7,14 @@ import threading
 import time
 import unittest
 
+from geometry_msgs.msg import TransformStamped
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
+from tf2_ros import TransformBroadcaster
 from xlerobot_driver.driver_node import XLeRobotDriver
 from xlerobot_interfaces.action import RunSkill
 from xlerobot_policy.skill_runner import SkillRunner
@@ -155,6 +157,29 @@ class SkillRunnerTests(unittest.TestCase):
 
     def test_no_done_check(self):
         self.assertEqual(self.run_skill("no_check").outcome, "succeeded")
+
+    def test_docked_check_reads_map_pose_from_tf(self):
+        """Docked check takes robot's map position from TF (map -> base_footprint): refuses away from dock."""
+        skill, goal = self.runner.skills["place_bucket"], RunSkill.Goal(skill="place_bucket")
+        self.runner.set_parameters([Parameter("check_docked", value=True)])
+        try:
+            self.assertIn("no map pose", self.runner.refusal(goal, skill))
+            tf = TransformBroadcaster(self.helper)   # on robot: AMCL + odometry on /tf, sent continuously
+            for x, expected in ((0.30, "not docked: 30 cm from the dock"), (0.01, "")):
+                msg = TransformStamped()
+                msg.header.frame_id, msg.child_frame_id = "map", "base_footprint"
+                msg.transform.translation.x, msg.transform.rotation.w = x, 1.0
+                deadline = time.monotonic() + 3.0
+
+                while time.monotonic() < deadline:
+                    msg.header.stamp = self.helper.get_clock().now().to_msg()
+                    tf.sendTransform(msg)
+                    time.sleep(0.05)
+                    if self.runner.refusal(goal, skill) == expected:
+                        break
+                self.assertEqual(self.runner.refusal(goal, skill), expected)
+        finally:
+            self.runner.set_parameters([Parameter("check_docked", value=False)])
 
     def test_stalled_away_from_rest(self):
         """Holding still away from start pose ends the run as stalled, not succeeded."""
