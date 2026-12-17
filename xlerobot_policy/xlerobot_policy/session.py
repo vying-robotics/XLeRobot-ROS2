@@ -20,6 +20,7 @@ class Session(Protocol):
 
     def start(self, task: str) -> bool: ...
     def reset(self) -> bool: ...
+    def end(self) -> bool: ...                    # stop where arms are (hold ending), no return move
     def ask(self, question: str) -> str: ...      # "queued" or a rejection reason, answer arrives as an event
     def episodes_recorded(self) -> int: ...       # -1 when not recording
     @property
@@ -109,6 +110,27 @@ class LeRobotSession:
         """
         self.controller.reset()
         return not (self.controller.stopped or self.controller.failed)
+
+    def end(self) -> bool:
+        """Stop run where the arms are (hold ending): no return move. Completion arrives as segment_ended event.
+
+        RolloutController has no public call for this (its reset() always queues return move),
+            so same steps as reset() minus return request and the task restore:
+                policy paused, segment stopped.
+            The recording strategy then saves episode, LeRobot applies its segment-end hold (driver keeps last targets)
+            and emits segment_ended.
+        
+        False when no segment is running.
+        """
+        c = self.controller
+        with c._control_lock:
+            if c._stopped.is_set() or c._stop_requested.is_set() or not c._running.is_set():
+                return False
+            c._start_requested.clear()
+            c._ctx.policy.inference.pause()
+            c._segment_stop.set()
+            c._wake.set()
+        return True
 
     def ask(self, question: str) -> str:
         return self.controller.ask(question).value

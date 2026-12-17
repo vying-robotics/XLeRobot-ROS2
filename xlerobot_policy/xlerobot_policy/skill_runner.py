@@ -5,6 +5,7 @@
     /skills/run_skill   xlerobot_interfaces/action/RunSkill   planner, task sequencer
     /skills/run_<name>  std_srvs/Trigger                      Foxglove buttons: start a skill, return at once
     /skills/stop_skill  std_srvs/Trigger                      cancel the running skill: arms back to rest
+    /skills/return_to_rest  std_srvs/Trigger                  after a hold ending: arms back to rest
     /skills/label_run   xlerobot_interfaces/srv/LabelRun      human verdict for the last run (skill_trials)
     /skills/run_status  xlerobot_interfaces/msg/SkillRun      latched status (text also on /skills/status)
 
@@ -18,6 +19,11 @@ Run cycle: preconditions -> start -> done (arms moved more than moved_deg, then 
     arms never moved moved_deg within start_s), timeout or cancel
     -> arms back to rest (reset; runner glides them home first, as LeRobot saves episode before its return move)
     -> result, one row per run in runs.csv
+Hold ending (skill `ending: hold`, e.g. lifting the tray to carry it): done = arms moved,
+    then still for hold_s away from rest (back still at rest = failed: not holding).
+    Every ending stops policy where the arms are: episode saved, no return move, driver keeps the pose.
+    Other skills are refused while arms hold away from rest;
+        skills/return_to_rest (once person has taken the item) glides them back and resets session.
 
 runs.csv: outcome_source is auto (runner's verdict).
     Set it to human after checking a run's video (flywheel harvest) or label live with skill_trials (label_run service).
@@ -46,7 +52,7 @@ import yaml
 
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
             "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True,
-            "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0}
+            "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0, "ending": "rest", "hold_s": 3.0}
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
                                                                                                         #   excluded
@@ -70,15 +76,20 @@ class SkillRunner(Node):
         unknown = {s["session"] for s in self.skills.values() if s.get("session", "default") not in self.sessions}
         if unknown:
             raise ValueError(f"skills name sessions not in the skills file: {', '.join(sorted(unknown))}")
+        endings = {f"{n}: {s['ending']}" for n, s in self.skills.items() if s["ending"] not in ("rest", "hold")}
+        if endings:
+            raise ValueError(f"skill ending must be rest or hold: {', '.join(sorted(endings))}")
 
         self.cb = ReentrantCallbackGroup()
         self.busy = threading.Lock()
         self.stop_requested = threading.Event()
         self.reset_done = threading.Event()
+        self.segment_ended = threading.Event()   # hold ending: policy stopped, episode saved, arms holding
+        self.held: tuple[str, list[float]] | None = None   # (skill, its start pose) while arms hold away from rest
         self.answer: str | None = None
         self.answered = threading.Event()
         self.still = deque()      # (time, joint vector) over longest window any skill uses
-        self.keep_s = max(max(sk["still_window_s"], sk["stall_s"]) for sk in self.skills.values())
+        self.keep_s = max(max(sk["still_window_s"], sk["stall_s"], sk["hold_s"]) for sk in self.skills.values())
         self.phase, self.skill_name, self.last_outcome, self.started = "idle", "", "", 0.0
         self.last_run: dict | None = None   # runs.csv path and row time of last run, for label_run
 
@@ -99,6 +110,7 @@ class SkillRunner(Node):
             self.create_service(Trigger, f"skills/run_{name}", lambda req, res, n=name: self.on_trigger(n, res),
                                 callback_group=self.cb)
         self.create_service(Trigger, "skills/stop_skill", self.on_stop, callback_group=self.cb)
+        self.create_service(Trigger, "skills/return_to_rest", self.on_return_to_rest, callback_group=self.cb)
         self.create_service(LabelRun, "skills/label_run", self.on_label, callback_group=self.cb)
 
         self.make_session = session_factory or (
@@ -112,6 +124,8 @@ class SkillRunner(Node):
     def on_session_event(self, event: str, text: str | None) -> None:
         if event == "reset_done" or event == "reset_skipped":
             self.reset_done.set()
+        elif event == "segment_ended":
+            self.segment_ended.set()
         elif event == "query_answered":
             self.answer = text or ""
             self.answered.set()
@@ -158,6 +172,12 @@ class SkillRunner(Node):
         return (rest is not None and moving is not None and moving < skill["still_deg"]
                 and self.off_rest(rest) >= skill["rest_deg"])
 
+    def holding(self, skill: dict, rest: list[float] | None) -> bool:
+        """Hold ending's done: barely moving for hold_s away from rest (tray lifted and held, as demos end)."""
+        moving = self.motion(skill["hold_s"])
+        return (rest is not None and moving is not None and moving < skill["still_deg"]
+                and self.off_rest(rest) >= skill["rest_deg"])
+
     # Services
     def on_trigger(self, name: str, res):
         if self.busy.locked():
@@ -170,6 +190,35 @@ class SkillRunner(Node):
     def on_stop(self, _req, res):
         self.stop_requested.set()
         res.success, res.message = True, "stop requested" if self.busy.locked() else "no skill running"
+        return res
+
+    def on_return_to_rest(self, _req, res):
+        """Arms back to rest after hold ending, once person has taken the item.
+
+        Glides them to run's start pose, then resets session (LeRobot's return to its initial pose, grippers too).
+        """
+        if not self.busy.acquire(blocking=False):
+            res.success, res.message = False, f"busy: {self.skill_name} running"
+            return res
+        try:
+            if self.held is None:
+                res.success, res.message = True, "not holding: arms at rest"
+                return res
+            name, rest = self.held
+            skill = self.skills[name]
+            self.phase = "resetting"
+            self.publish_status(f"{name}: returning to rest")
+            self.glide_home(rest, skill["glide_s"])
+            self.reset_done.clear()
+            if self.session.reset() and self.reset_done.wait(skill["reset_timeout_s"]):
+                self.held = None
+                res.success, res.message = True, "arms back at rest"
+            else:
+                res.success, res.message = False, "arms did not report back at rest"
+            self.phase = "idle"
+            self.publish_status(f"{name}: {res.message}")
+        finally:
+            self.busy.release()
         return res
 
     def on_label(self, req, res):
@@ -248,6 +297,7 @@ class SkillRunner(Node):
         outcome, detail, last_answer = "", "", ""
         rest = list(self.still[-1][1]) if self.still else None   # runs start at rest (previous run's reset)
         moved = False   # arms got moved_deg away from rest: only then can settling back count as done
+        hold = skill["ending"] == "hold"
         while not outcome:
             time.sleep(0.1)
             if rest is None and self.still:   # no joint state before the start: first one after it (arms still at rest)
@@ -263,8 +313,17 @@ class SkillRunner(Node):
             elif not moved:
                 if elapsed > skill["start_s"]:   # a slow start is not "done": still at rest is no result
                     outcome, detail = "stalled", f"arms never left rest in {skill['start_s']:.0f} s"
-            elif elapsed > skill["min_run_s"] and self.stalled(skill, rest):
+            elif hold and elapsed > skill["min_run_s"] and self.holding(skill, rest):
+                confirmed, last_answer = self.confirm(skill, goal_handle)
+                if confirmed:
+                    outcome, detail = "succeeded", "holding"
+                else:
+                    self.still.clear()   # not done yet: wait for arms to hold still again
+                    self.set_phase("running", goal_handle)
+            elif not hold and elapsed > skill["min_run_s"] and self.stalled(skill, rest):
                 outcome, detail = "stalled", f"no motion for {skill['stall_s']:.0f} s away from rest"
+            elif hold and elapsed > skill["min_run_s"] and self.settled(skill, rest):
+                outcome, detail = "failed", "back at rest: not holding"
             elif elapsed > skill["min_run_s"] and self.settled(skill, rest):
                 confirmed, last_answer = self.confirm(skill, goal_handle)
                 if confirmed:
@@ -275,7 +334,15 @@ class SkillRunner(Node):
             self.feedback(goal_handle, last_answer)
 
         accepted = False
-        if outcome != "failed":   # every ending returns the arms to rest
+        if hold and not self.session.failed:   # hold ending: stop where arms are, no return move
+            self.set_phase("stopping", goal_handle)
+            self.segment_ended.clear()
+            accepted = self.session.end()   # pauses policy at once; LeRobot saves, then holds the pose
+            if not (accepted and self.segment_ended.wait(skill["reset_timeout_s"])):
+                outcome, detail = "failed", "policy did not stop"
+            if rest is not None and self.off_rest(rest) >= skill["rest_deg"]:
+                self.held = (goal.skill, rest)   # other skills refused until skills/return_to_rest
+        elif outcome != "failed":   # every other ending returns arms to rest
             self.set_phase("resetting", goal_handle)
             self.reset_done.clear()
             accepted = self.session.reset()   # pauses policy at once; LeRobot then saves, then moves home
@@ -340,6 +407,8 @@ class SkillRunner(Node):
             return f"unknown skill '{goal.skill}' (skills: {', '.join(self.skills)})"
         if self.session.failed:
             return "policy session failed: restart the skill runner"
+        if self.held is not None:
+            return f"arms holding after {self.held[0]}: take the item, then skills/return_to_rest"
         if skill["require_docked"] and self.get_parameter("check_docked").value:
             xy = self.map_xy()
             if xy is None:

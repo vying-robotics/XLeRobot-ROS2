@@ -17,7 +17,7 @@ from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
 from xlerobot_driver.driver_node import XLeRobotDriver
 from xlerobot_interfaces.action import RunSkill
-from xlerobot_policy.skill_runner import SkillRunner
+from xlerobot_policy.skill_runner import SkillRunner, STILL_JOINTS
 
 SKILLS = """
 skill_runner:
@@ -33,6 +33,8 @@ skill_runner:
     stuck: {task: Gets stuck, timeout_s: 6.0}
     still_start: {task: Never moves, timeout_s: 5.0}
     tidy_eraser: {task: Put the eraser in the cup, timeout_s: 5.0, session: tidy}
+    lift_tray: {task: Lifts and holds, timeout_s: 6.0, ending: hold, hold_s: 1.0}
+    lift_drops: {task: Put the spoon in the cup, timeout_s: 5.0, ending: hold}
 """
 
 
@@ -41,6 +43,7 @@ class FakeSession:
 
     "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
     "Never moves" keeps arms at start pose (a policy that doesn't get going).
+    "Lifts and holds" moves as "Gets stuck" (a hold skill: tray lifted and held); end() leaves the arms there.
     """
 
     def __init__(self, node, on_event, name="default"):
@@ -61,7 +64,7 @@ class FakeSession:
                 task, t = self.tasks[-1], time.monotonic() - self.started
                 if task == "Never moves":
                     angle = 0.0
-                elif task == "Gets stuck":
+                elif task in ("Gets stuck", "Lifts and holds"):
                     angle = min(20.0, angle + step)
                 elif t < self.move_s or task == "Never settles":
                     angle = angle + step if abs(angle) < 10 else 0.0
@@ -83,6 +86,13 @@ class FakeSession:
         if self.episodes >= 0:
             threading.Timer(self.save_s, lambda: setattr(self, "episodes", self.episodes + 1)).start()
         return True   # LeRobotSession.reset() returns True once accepted (see test_session_reset_accepted)
+
+    def end(self):
+        self.moving.clear()   # hold ending: arms stay where they are
+        threading.Timer(self.reset_s, self.on_event, ("segment_ended", None)).start()
+        if self.episodes >= 0:
+            threading.Timer(self.save_s, lambda: setattr(self, "episodes", self.episodes + 1)).start()
+        return True
 
     def ask(self, question):
         answer = self.answers.pop(0) if self.answers else "Yes, it is."
@@ -226,6 +236,79 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertEqual(r.outcome, "stalled")
         self.assertGreater(len(glide), 3)
         self.assertLess(abs(glide[-1].position[glide[-1].name.index("left_arm_elbow_flex")]), radians(3.0))
+
+    def call(self, service):
+        future = self.helper.create_client(Trigger, service).call_async(Trigger.Request())
+        while not future.done():
+            time.sleep(0.01)
+        return future.result()
+
+    def test_hold_ending_keeps_pose_until_return_to_rest(self):
+        """Hold skill: done once still away from rest, episode saved, no glide home.
+
+        Other skills refused until skills/return_to_rest glides arms back.
+        """
+        glide = []
+        sub = self.helper.create_subscription(
+            JointState, "joint_commands", lambda m: glide.append(m) if len(m.name) == 10 else None, 50)
+        self.assertTrue(self.helper.create_client(Trigger, "skills/return_to_rest").wait_for_service(timeout_sec=5.0))
+        elbow = STILL_JOINTS.index("left_arm_elbow_flex")
+        try:
+            self.session.episodes = 5
+            r = self.run_skill("lift_tray", record=True)
+            self.assertEqual((r.outcome, r.detail, r.episode), ("succeeded", "holding", 5))
+            time.sleep(0.5)
+            self.assertEqual(glide, [])                                  # no return move
+            self.assertGreater(abs(self.runner.still[-1][1][elbow]), 10.0)   # still holding up
+            r = self.run_skill("no_check")
+            self.assertEqual(r.outcome, "refused")
+            self.assertIn("arms holding after lift_tray", r.detail)
+
+            back = self.call("skills/return_to_rest")
+            self.assertEqual((back.success, back.message), (True, "arms back at rest"))
+            self.assertGreater(len(glide), 3)
+            self.assertLess(abs(glide[-1].position[glide[-1].name.index("left_arm_elbow_flex")]), radians(3.0))
+            self.assertIsNone(self.runner.held)
+            self.assertEqual(self.run_skill("no_check").outcome, "succeeded")
+            self.assertEqual(self.call("skills/return_to_rest").message, "not holding: arms at rest")
+        finally:
+            self.helper.destroy_subscription(sub)
+            self.runner.held = None
+            time.sleep(0.3)
+            self.session.episodes = -1
+
+    def test_hold_ending_back_at_rest_fails(self):
+        """Hold skill whose arms settle back at rest: failed (nothing held), nothing left holding."""
+        r = self.run_skill("lift_drops")
+        self.assertEqual((r.outcome, r.detail), ("failed", "back at rest: not holding"))
+        self.assertIsNone(self.runner.held)
+
+    def test_session_end_stops_without_return(self):
+        """LeRobotSession.end(): segment stopped and policy paused as in reset(), no return move requested.
+
+        Uses RolloutController internals: names must still be there in the installed LeRobot."""
+        import inspect
+        from types import SimpleNamespace
+
+        from lerobot.rollout import RolloutController
+        from xlerobot_policy.session import LeRobotSession
+        names = ("_control_lock", "_stopped", "_stop_requested", "_running", "_start_requested", "_segment_stop",
+                 "_wake", "_ctx")
+        source = inspect.getsource(RolloutController.__init__)
+        self.assertEqual([n for n in names if f"self.{n} =" not in source], [])
+        paused = []
+        c = SimpleNamespace(**{n: threading.Event() for n in names[1:-1]}, _reset_requested=threading.Event(),
+                            _control_lock=threading.Lock(),
+                            _ctx=SimpleNamespace(policy=SimpleNamespace(inference=SimpleNamespace(
+                                pause=lambda: paused.append(True)))))
+        session = LeRobotSession.__new__(LeRobotSession)
+        session.controller = c
+        self.assertFalse(session.end())                  # no segment running
+        c._running.set()
+        c._start_requested.set()
+        self.assertTrue(session.end())
+        self.assertTrue(c._segment_stop.is_set() and c._wake.is_set() and paused)
+        self.assertFalse(c._start_requested.is_set() or c._reset_requested.is_set())
 
     def test_timeout(self):
         r = self.run_skill("slow")
@@ -396,6 +479,13 @@ class SkillRunnerTests(unittest.TestCase):
         bad.write_text(SKILLS.replace("session: tidy}", "session: nope}"))
         with self.assertRaisesRegex(ValueError, "nope"):
             SkillRunner(session_factory=lambda on_event, name="default": None,     # raises before any service
+                        parameter_overrides=[Parameter("skills_file", value=str(bad))])
+
+    def test_unknown_ending_rejected(self):
+        bad = self.tmp / "bad_ending.yaml"
+        bad.write_text(SKILLS.replace("ending: hold, hold_s", "ending: carry, hold_s"))
+        with self.assertRaisesRegex(ValueError, "lift_tray: carry"):
+            SkillRunner(session_factory=lambda on_event, name="default": None,
                         parameter_overrides=[Parameter("skills_file", value=str(bad))])
 
     def test_zz_runs_logged(self):   # runs last (unittest sorts by name)
