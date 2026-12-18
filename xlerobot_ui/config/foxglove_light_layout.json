@@ -1,0 +1,248 @@
+{
+  "configById": {
+    "3D!nav": {
+      "followMode": "follow-position",
+      "followTf": "base_footprint",
+      "scene": {
+        "transforms": {
+          "showLabel": false,
+          "axisScale": 0,
+          "lineWidth": 0,
+          "editable": false
+        },
+        "backgroundColor": "#1e1e24"
+      },
+      "topics": {
+        "/map": {
+          "visible": true
+        },
+        "/scan_filtered": {
+          "visible": true,
+          "pointSize": 2,
+          "colorMode": "flat",
+          "flatColor": "#ff6b6bcc"
+        },
+        "/plan": {
+          "visible": true,
+          "lineWidth": 0.03,
+          "gradient": [
+            "#4fc3f7ff",
+            "#4fc3f7ff"
+          ]
+        },
+        "/robot_description": {
+          "visible": false
+        },
+        "/particle_cloud": {
+          "visible": false
+        },
+        "/detected_dock_pose": {
+          "visible": false
+        },
+        "/global_costmap/costmap": {
+          "visible": false
+        },
+        "/local_costmap/published_footprint": {
+          "visible": true,
+          "color": "#e53935ff",
+          "lineWidth": 0.03
+        },
+        "/amcl_pose": {
+          "visible": false
+        },
+        "/ui/heading": {
+          "visible": true
+        },
+        "/collision_monitor/stop_zone": {
+          "visible": true,
+          "color": "#ff9100ff",
+          "lineWidth": 0.02
+        },
+        "/collision_monitor/slow_zone": {
+          "visible": true,
+          "color": "#ffd600cc",
+          "lineWidth": 0.02
+        }
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "visible": false
+        }
+      },
+      "publish": {
+        "type": "pose",
+        "poseTopic": "/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.3,
+        "poseEstimateYDeviation": 0.3,
+        "poseEstimateThetaDeviation": 0.1
+      },
+      "cameraState": {
+        "distance": 6,
+        "perspective": true,
+        "phi": 20,
+        "thetaOffset": 90,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.1,
+        "far": 200
+      }
+    },
+    "RawMessages!status": {
+      "topicPath": "/skills/status.data",
+      "diffEnabled": false,
+      "showFullMessageForDiff": false,
+      "fontSize": 14
+    },
+    "Teleop!drive": {
+      "topic": "/cmd_vel_ui",
+      "publishRate": 10,
+      "upButton": {
+        "field": "linear-x",
+        "value": 0.1
+      },
+      "downButton": {
+        "field": "linear-x",
+        "value": -0.1
+      },
+      "leftButton": {
+        "field": "angular-z",
+        "value": 0.4
+      },
+      "rightButton": {
+        "field": "angular-z",
+        "value": -0.4
+      }
+    },
+    "CallService!dock": {
+      "serviceName": "/skills/dock",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Dock",
+      "buttonTooltip": "call /skills/dock",
+      "buttonColor": "#2f7be0",
+      "editingMode": false
+    },
+    "CallService!undock": {
+      "serviceName": "/skills/undock",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Undock",
+      "buttonTooltip": "call /skills/undock",
+      "buttonColor": "#2f7be0",
+      "editingMode": false
+    },
+    "CallService!stop": {
+      "serviceName": "/skills/stop",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "STOP",
+      "buttonTooltip": "call /skills/stop",
+      "buttonColor": "#d32f2f",
+      "editingMode": false
+    },
+    "CallService!living_room": {
+      "serviceName": "/skills/go_to_living_room",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: living room",
+      "buttonTooltip": "call /skills/go_to_living_room",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    },
+    "CallService!dining_room": {
+      "serviceName": "/skills/go_to_dining_room",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: dining room",
+      "buttonTooltip": "call /skills/go_to_dining_room",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    },
+    "CallService!bedroom": {
+      "serviceName": "/skills/go_to_bedroom",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 10,
+      "buttonText": "Go: bedroom",
+      "buttonTooltip": "call /skills/go_to_bedroom",
+      "buttonColor": "#388e3c",
+      "editingMode": false
+    },
+    "Image!head": {
+      "imageMode": {
+        "imageTopic": "/cams/head/image/compressed"
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "first": "3D!nav",
+    "second": {
+      "first": {
+        "first": "Image!head",
+        "second": "RawMessages!status",
+        "direction": "column",
+        "splitPercentage": 85
+      },
+      "second": {
+        "first": {
+          "first": {
+            "first": "CallService!stop",
+            "second": {
+              "first": "CallService!dock",
+              "second": "CallService!undock",
+              "direction": "row"
+            },
+            "direction": "row",
+            "splitPercentage": 34
+          },
+          "second": {
+            "first": "CallService!living_room",
+            "second": {
+              "first": "CallService!dining_room",
+              "second": "CallService!bedroom",
+              "direction": "row"
+            },
+            "direction": "row",
+            "splitPercentage": 34
+          },
+          "direction": "column"
+        },
+        "second": "Teleop!drive",
+        "direction": "column",
+        "splitPercentage": 55
+      },
+      "direction": "column",
+      "splitPercentage": 55
+    },
+    "direction": "row",
+    "splitPercentage": 62
+  }
+}
