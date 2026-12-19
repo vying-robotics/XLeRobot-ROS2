@@ -4,7 +4,8 @@
     Run alongside localization, pathplanner, and docking
 
     ros2 launch xlerobot_ui ui.launch.py
-Foxglove: open connection -> Foxglove WebSocket -> ws://xlerobot.local:8765, then import config/foxglove_layout.json
+
+Foxglove: open connection -> Foxglove WebSocket -> ws://xlerobot.local:8765, then import a layout
 """
 from pathlib import Path
 
