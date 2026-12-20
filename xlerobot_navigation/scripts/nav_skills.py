@@ -29,6 +29,7 @@ Safety layer 1 (robot.launch.py safety:=true): collision monitor would stop dock
     The drive to staging pose and undocking (reversing into the room) stay guarded.
 """
 import math
+import time
 
 from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
@@ -41,8 +42,8 @@ from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import String
-from std_srvs.srv import Trigger
+from std_msgs.msg import Bool, String
+from std_srvs.srv import SetBool, Trigger
 from tf2_ros import Buffer, TransformListener
 
 ACTIONS = {"navigate": (NavigateToPose, "navigate_to_pose"),
@@ -90,6 +91,12 @@ class NavSkills(Node):
         self.dock_xy = list(self.declare_parameter("dock_xy", [-0.318, -0.013]).value)
         self.keep_out = self.declare_parameter("keep_out_radius", 0.45).value
         self.max_pose_std = self.declare_parameter("max_pose_std", 0.15).value
+        # rear ZED detection paused while docked (base can't move, rear detections never stop arms): ~0.8 core;
+        #   "" turns this off. Undock resumes it and waits until people_guard reports the camera live.
+        self.rear_det_service = self.declare_parameter("rear_detection_service",
+                                                       "/zed_rear/zed_node/enable_obj_det").value
+        self.pause_radius = self.declare_parameter("pause_docked_radius", 0.10).value   # m from dock (AMCL)
+        self.resume_wait_s = self.declare_parameter("resume_wait_s", 10.0).value
         names = self.declare_parameter("place_names", ["workbench_front"]).value
         self.places = {n: list(self.declare_parameter(f"place_{n}", [0.0, 0.0, 0.0]).value) for n in names}
         self.doors = {}                                             # name -> ((x_out, y_out), (x_in, y_in), region box)
@@ -103,6 +110,7 @@ class NavSkills(Node):
         self.cancels = {name: self.create_client(CancelGoal, f"{name}/_action/cancel_goal", callback_group=cb)
                         for name in MOTION_ACTIONS}
         self.pose_std = None  # AMCL position std (m), from /amcl_pose
+        self.amcl_xy = None   # AMCL position (map), from /amcl_pose
         self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_amcl_pose,         # AMCL latches it:
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),  #  a restart gets it
                                  callback_group=cb)
@@ -113,6 +121,16 @@ class NavSkills(Node):
         self.cmd_pub = self.create_publisher(Twist, "cmd_vel_stop", 10)  # twist_mux's top priority
         self.safety = self.create_client(Toggle, "collision_monitor/toggle", callback_group=cb)
         self.safety_off = False  # collision monitor switched off for docking's final approach
+        self.rear_paused = False
+        self.people_status = None  # people_guard's latest status (None: people safety not running)
+        self.paused_pub = self.create_publisher(Bool, "safety/rear_detection_paused",
+                                                QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.paused_pub.publish(Bool(data=False))
+        self.create_subscription(String, "safety/people", self.on_people_status,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL), callback_group=cb)
+        self.rear_det = (self.create_client(SetBool, self.rear_det_service, callback_group=cb)
+                         if self.rear_det_service else None)
+        self.create_timer(5.0, self.maybe_pause_rear, callback_group=cb)
 
         self.create_service(Trigger, "skills/dock", lambda req, res: self.on_dock(res), callback_group=cb)
         self.create_service(Trigger, "skills/undock", lambda req, res: self.on_undock(res), callback_group=cb)
@@ -125,6 +143,48 @@ class NavSkills(Node):
     def on_amcl_pose(self, msg) -> None:
         c = msg.pose.covariance
         self.pose_std = math.sqrt(max(c[0], c[7]))
+        self.amcl_xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
+
+    def on_people_status(self, msg: String) -> None:
+        self.people_status = msg.data
+
+    # Rear ZED detection pause while docked
+    def call_rear_detection(self, enable: bool, timeout_s: float = 5.0) -> bool:
+        if self.rear_det is None or not self.rear_det.wait_for_service(timeout_sec=1.0):
+            return False
+        future = self.rear_det.call_async(SetBool.Request(data=enable))
+        end = time.monotonic() + timeout_s
+        while not future.done() and time.monotonic() < end:
+            time.sleep(0.05)
+        return future.done() and future.result() is not None and future.result().success
+
+    def maybe_pause_rear(self) -> None:
+        """Pause rear detection when docked and idle (also covers the docked start); people safety must be running."""
+        if (self.rear_paused or self.busy or self.rear_det is None or self.people_status is None
+                or self.amcl_xy is None or self.pose_std is None or self.pose_std > self.max_pose_std):
+            return
+        if math.hypot(self.amcl_xy[0] - self.dock_xy[0], self.amcl_xy[1] - self.dock_xy[1]) > self.pause_radius:
+            return
+        if self.call_rear_detection(False):
+            self.rear_paused = True
+            self.paused_pub.publish(Bool(data=True))
+            self.report("rear ZED detection paused while docked")
+
+    def resume_rear(self) -> bool:
+        """Rear detection back on before leaving dock; True once people_guard reports every camera live."""
+        if not self.rear_paused:
+            return True
+        self.call_rear_detection(True)
+        self.rear_paused = False
+        self.paused_pub.publish(Bool(data=False))
+        end = time.monotonic() + self.resume_wait_s
+        while time.monotonic() < end:
+            st = self.people_status or ""
+            if not st.startswith(("stop: detection silent", "hold:")):
+                self.report("rear ZED detection resumed")
+                return True
+            time.sleep(0.1)
+        return False
 
     def report(self, text: str) -> None:
         self.get_logger().info(text)
@@ -149,6 +209,8 @@ class NavSkills(Node):
         return self.start(res, "dock", goal, f"dock at {self.dock_id}")
 
     def on_undock(self, res):
+        if not self.resume_rear():
+            return self.reply(res, False, f"undock refused: rear detection not live after {self.resume_wait_s:.0f} s")
         return self.start(res, "undock", UndockRobot.Goal(dock_type=self.dock_type), "undock")
 
     def on_go_to(self, name: str, res):

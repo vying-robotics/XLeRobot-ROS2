@@ -23,6 +23,12 @@ Arms: when a person or animal comes within stop_distance of robot's outline in f
     Rear detections don't count for the arms (stop_arms_rear: false).
     Status and driving zones still count them.
     (A hold-in-place pause would need the runner.)
+TF: each camera's transform to base_frame is looked up once and cached (ZEDs are fixed to base):
+    the listener, which decodes all of /tf (~0.8 core in Python),
+    runs only until every camera is cached (cache_tf: false for a camera on a moving mount).
+Rear detection pause: while docked, nav_skills switches rear ZED's detection off and latches
+    safety/rear_detection_paused; a silent pausable topic then reads "hold: rear detection paused (docked)"
+    (cloud still withheld, base held) instead of "stop: detection silent".
 Planner: safety/people (std_msgs/String, latched):
     "clear", or "slow: person 0.8 m front" / "stop: animal 0.4 m rear", so agent can say it waits until the way is clear.
 Distances are to robot's outline (base_footprint: front bar x +0.07, back bar x -0.31, sides y +-0.29),
@@ -40,7 +46,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
 from sensor_msgs.msg import PointCloud2, PointField
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformListener
 
@@ -125,12 +131,17 @@ class PeopleGuard(Node):
         self.declare_parameter("slow_distance", 0.75)      # m to outline: status "slow" (as people_slow zone)
         self.declare_parameter("stop_arms", True)
         self.declare_parameter("stop_arms_rear", False)    # rear detections stop arms too (off: they can't reach)
+        self.declare_parameter("cache_tf", True)           # camera -> base_frame looked up once (fixed mounts)
+        self.declare_parameter("pausable_topics", ["/zed_rear/zed_node/obj_det/objects"])   # paused while docked
         p = {n: self.get_parameter(n).value for n in ("labels", "min_confidence", "base_frame", "topic_timeout",
                                                       "max_age", "stop_distance", "slow_distance", "stop_arms",
-                                                      "stop_arms_rear")}
+                                                      "stop_arms_rear", "cache_tf", "pausable_topics")}
         self.p = p
         self.tf = Buffer()
-        TransformListener(self.tf, self)
+        self.listener = TransformListener(self.tf, self)   # off once every camera's transform is cached
+        self.cached_tf = {}                                # camera frame -> transform to base_frame
+        self.topic_frame = {}                              # object topic -> its camera frame
+        self.paused = False                                # rear detection paused by nav_skills (docked)
         cb = ReentrantCallbackGroup()
         from zed_msgs.msg import ObjectsStamped          # here, so the geometry above tests without zed_msgs
         self.last_heard = {}                               # topic -> monotonic time of last message
@@ -144,23 +155,44 @@ class PeopleGuard(Node):
         self.cloud_pub = self.create_publisher(PointCloud2, self.get_parameter("cloud_topic").value, 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.status_pub = self.create_publisher(String, "safety/people", latched)
+        self.create_subscription(Bool, "safety/rear_detection_paused", self.on_paused, latched, callback_group=cb)
         self.stop_skill = self.create_client(Trigger, "skills/stop_skill", callback_group=cb)
         self.status, self.was_stop, self.silent_logged = None, False, False
         self.create_timer(1.0 / self.get_parameter("publish_rate").value, self.tick, callback_group=cb)
         self.get_logger().info(f"watching {list(self.last_heard)} for {p['labels']}")
 
+    def on_paused(self, msg: Bool) -> None:
+        self.paused = msg.data
+
+    def camera_tf(self, topic: str, frame: str):
+        """Transform camera frame -> base_frame: cached after first lookup; None while TF isn't there yet."""
+        self.topic_frame[topic] = frame
+        if frame in self.cached_tf:
+            return self.cached_tf[frame]
+        if self.listener is None:
+            self.listener = TransformListener(self.tf, self)
+        try:
+            tr = self.tf.lookup_transform(self.p["base_frame"], frame, Time(), timeout=Duration(seconds=0.05))
+        except Exception as exc:  # noqa: BLE001 - no TF yet
+            self.get_logger().warn(f"no TF {frame} -> {self.p['base_frame']}: {exc}", throttle_duration_sec=5.0)
+            return None
+        if self.p["cache_tf"]:
+            self.cached_tf[frame] = tr
+            if (len(self.topic_frame) == len(self.last_heard)
+                    and all(f in self.cached_tf for f in self.topic_frame.values())):
+                self.listener.unregister()
+                self.listener = None
+                self.get_logger().info(f"camera transforms cached ({', '.join(self.cached_tf)}): TF listener off")
+        return tr
+
     def on_objects(self, topic, msg):
         self.last_heard[topic] = time.monotonic()
+        tr = self.camera_tf(topic, msg.header.frame_id)
         kept = []
         for obj in msg.objects:
             if not wanted(obj.label, obj.confidence, self.p["labels"], self.p["min_confidence"]):
                 continue
-            try:
-                tr = self.tf.lookup_transform(self.p["base_frame"], msg.header.frame_id, Time(),
-                                              timeout=Duration(seconds=0.05))
-            except Exception as exc:                       # no TF yet: can't place it, so treat the topic as silent
-                self.get_logger().warn(f"no TF {msg.header.frame_id} -> {self.p['base_frame']}: {exc}",
-                                       throttle_duration_sec=5.0)
+            if tr is None:                                 # no TF yet: can't place it, so treat topic as silent
                 self.last_heard[topic] = None
                 return
             x, y = transform_xy(tr.transform, obj.position)
@@ -175,6 +207,9 @@ class PeopleGuard(Node):
         now = time.monotonic()
         silent = [t for t, heard in self.last_heard.items()
                   if heard is None or now - heard > self.p["topic_timeout"]]
+        if silent and self.paused and all(t in self.p["pausable_topics"] for t in silent):
+            self.publish_status("hold: rear detection paused (docked)")   # still no cloud: base held
+            return
         if silent:                                         # no cloud: collision monitor's source timeout stops base
             if not self.silent_logged:
                 self.get_logger().warn(f"no detections from {silent}: base held by collision monitor")

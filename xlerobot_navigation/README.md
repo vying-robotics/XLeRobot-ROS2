@@ -86,3 +86,6 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 - Fail-safe: no detections from a ZED within 1 s -> no cloud -> monitor's source timeout stops the base
   ("stop: detection silent (zed_rear)").
 - Check without hardware: `robot.launch.py mock_hardware:=true people:=true`, then `python3 test/people_check.py` (fake detections on both ZEDs); geometry: `python3 -m pytest test/test_people_guard.py`. Needs `ros-jazzy-zed-msgs`. Run separate containers with separate `ROS_DOMAIN_ID`s (one Docker network = one ROS graph)
+
+- **While docked:** nav_skills pauses rear ZED's detection (`/zed_rear/zed_node/enable_obj_det`; base can't move, rear detections never stop the arms): rear ZED 87 -> 46 % CPU. people_guard reports "hold: rear detection paused (docked)" and still withholds the cloud. Undock turns it back on and waits until people_guard reports every camera live (refused after 10s). Front ZED stays on: it guards the arms, feeds the EKF's gyro and sees the dock tag. `rear_detection_service:=""` turns the pause off.
+- **TF:** people_guard caches each camera's transform to base_footprint after first lookup and then stops listening to /tf (ZEDs are fixed to the base; `cache_tf:=false` otherwise)
