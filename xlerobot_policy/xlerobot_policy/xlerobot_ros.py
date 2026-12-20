@@ -173,7 +173,12 @@ class XLeRobotROS(Robot):
         return obs
 
     def _publish_images(self) -> None:
-        """Newest frame of each camera as JPEG every 1 / image_publish_hz s, in its own thread (not control loop)."""
+        """Newest frame of each camera as JPEG every 1 / image_publish_hz s, in its own thread (not control loop).
+
+        read_latest() peeks without taking frame:
+            async_read() here consumed the new-frame event control loop's
+            async_read() waits on, so about half its cycles waited a frame more (loop 17-20 Hz instead of 30).
+        """
         import cv2  # LeRobot's camera dependency
         period = 1.0 / self.config.image_publish_hz
         while not self._image_stop.wait(period):
@@ -181,9 +186,9 @@ class XLeRobotROS(Robot):
             if node is None:
                 continue
             stamp = node.get_clock().now().to_msg()
-            for name, pub in self._image_pubs.items():   # LeRobot cameras deliver RGB, async_read is thread-safe
+            for name, pub in self._image_pubs.items():   # LeRobot cameras deliver RGB; read_latest is thread-safe
                 try:
-                    frame = self.cameras[name].async_read()
+                    frame = self.cameras[name].read_latest(max_age_ms=500)
                 except (TimeoutError, RuntimeError, ConnectionError):   # camera hiccup: skip this frame, keep going
                     continue
                 ok, jpg = cv2.imencode(".jpg", cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
