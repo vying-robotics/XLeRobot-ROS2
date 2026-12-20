@@ -62,11 +62,11 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 
 | Direction of travel | Slow to 30 % | Stop |
 | --- | --- | --- |
-| Forward | obstacle within 0.6 m of front caster bar | within 0.25 m, robot's own width |
-| Backward | within 0.6 m of back caster bar | within 0.25 m, robot's own width |
+| Forward | obstacle within 0.45 m of front caster bar | within 0.25 m, robot's own width |
+| Backward | within 0.45 m of back caster bar | within 0.25 m, robot's own width |
 | Every other motion, turning in place included | approach: slowed so a collision of the footprint (no margin) stays at least 1 s away | at contact |
 
-- **Zones cover only direction of travel:** stop zone as wide as robot (58 cm); forward slow zone 4 cm wider a side, backward 7 cm; a 66 cm doorway slows robot but lets it through.
+- **Zones cover only direction of travel:** stop zone as wide as robot (58 cm); slow zone 1 cm wider a side; a 66 cm doorway no longer slows robot and lets it through.
 - **Doors (`nav_skills.py`; places file: `door_names`, `door_<name>` [x_out, y_out, x_in, y_in], `door_<name>_region` [xmin, ymin, xmax, ymax]):** go_to across a door passes two points on its axis (navigate_through_poses), and dock from inside leaves through them first, so robot crosses straight and centered and turns only clear of a threshold ramp. No doors configured: unchanged.
 - **Approach footprint treated as robot footprint:** Nav2 counts points already inside it as a collision now and holds every direction. Lidar mask covers the footprint's front edge too (`config/lidar_filter.yaml`, `max_x` 0.09: docking reference table leg reaches x 0.08 when docked).
 - **Lidar must run** (`lidar.launch.py`, mask on by default) whenever base is driven: monitor reads `/scan_filtered` (robot's own cart masked, needed because approach polygon is robot body); with none for 1 s, base stops.
@@ -79,7 +79,7 @@ A quiet input (0.5 s) hands over to the next, so Foxglove or keyboard can take o
 
 - `zed.launch.py detect:=true`: ZED SDK people/animal detection on both ZEDs (`config/zed_override_detect.yaml`: MULTI_CLASS_BOX_MEDIUM`, people >= 70%, animals >= 60%, other classes off, object tracking off)
 - `robot.launch.py people:=true` (with `safety:=true`): `scripts/people_guard.py` turns detections into collision monitor's `people` point cloud (base_footprint, through TF); zones `people_slow` (30%) and `people_stop` read only that source; lidar zones read only the scan.
-   - In direction of travel, as the lidar zones: driving forward, slow when a person detected within 1.0 m ahead and stop within 0.5 m; reversing, the same behind; turning in place, octagons round the turning centre (stop when a person within ~0.7 m, slow ~1.0 m; the footprint sweeps 0.42 m).
+   - In direction of travel, as the lidar zones: driving forward, slow when a person detected within 0.75 m ahead and stop within 0.5 m; reversing, the same behind; turning in place, octagons round the turning centre (stop when a person within ~0.7 m, slow ~1.0 m; the footprint sweeps 0.42 m).
    - People beside robot don't affect straight driving.
    - At ~0.5 m in front or at the sides a running arm skill is stopped (not behind robot; `stop_arms_rear` to include it) (`skills/stop_skill`: runner ends run and glides arms home).
    - Status for the planner on `safety/people`, by distance all round ("clear", "slow: person 0.8 m front", "stop: animal 0.4 m rear").

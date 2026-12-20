@@ -16,12 +16,12 @@ driver_topics:=true keeps driver's topics (joint_commands, its joint_states and 
 mock_hardware is driver-only
 
 safety:=true (default), safety layer 1 (config/collision_monitor.yaml): twist_mux's output goes to cmd_vel_mux,
-    and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.6 m
+    and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.45 m
     and stopping within 0.25 m of an obstacle in the direction of travel (lidar /scan).
     With no scan, base doesn't move: start lidar.launch.py too.
 people:=true (with safety:=true), safety layer 2:
         people_guard.py turns ZED person / animal detections into collision monitor's `people` source
-        (zones people_slow 1.0 m, people_stop 0.5 m, in direction of travel)
+        (zones people_slow 0.75 m, people_stop 0.5 m, in direction of travel)
         and stops a running arm skill at ~0.5 m all round.
     Needs both ZEDs with detection (zed.launch.py detect:=true);
         without detections from both, base doesn't move.

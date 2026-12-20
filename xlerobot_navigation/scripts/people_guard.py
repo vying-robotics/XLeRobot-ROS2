@@ -9,7 +9,7 @@ Reads ZED SDK object detections (zed_msgs/ObjectsStamped, positions in each came
         from front and rear ZED, keeps people and animals above min_confidence,
         moves them into base_footprint (TF) and publishes them as a point cloud at publish_rate.
     Collision monitor reads that cloud as its `people` source:
-        slow to 30 % while one is within 1.0 m in the direction of travel, stop within 0.5 m
+        slow to 30 % while one is within 0.75 m in direction of travel, stop within 0.5 m
         (zones people_slow, people_stop: ahead driving forward, behind reversing, round the turn in place).
     So it limits every velocity source as lidar zones do (Nav2, docking, Foxglove, keyboard)
         and docking's toggle switches it off with the rest.
@@ -121,7 +121,7 @@ class PeopleGuard(Node):
         self.declare_parameter("topic_timeout", 1.0)       # s: a silent object topic stops cloud (fail-safe)
         self.declare_parameter("max_age", 0.5)             # s: detections older than this are dropped
         self.declare_parameter("stop_distance", 0.5)       # m to outline: arms stopped, status "stop"
-        self.declare_parameter("slow_distance", 1.0)       # m to outline: status "slow"
+        self.declare_parameter("slow_distance", 0.75)      # m to outline: status "slow" (as people_slow zone)
         self.declare_parameter("stop_arms", True)
         self.declare_parameter("stop_arms_rear", False)    # rear detections stop arms too (off: they can't reach)
         p = {n: self.get_parameter(n).value for n in ("labels", "min_confidence", "base_frame", "topic_timeout",

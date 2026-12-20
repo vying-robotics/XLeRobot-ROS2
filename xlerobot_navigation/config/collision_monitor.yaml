@@ -5,8 +5,8 @@
 # Footprint (base_footprint, docs/hardware.md + caster bars, user Dec 9): front x +0.07 (bar; cart +0.027, wheels
 #   +0.062), back x -0.31 (bar; cart -0.267), sides y +-0.29. The base turns about base_footprint's origin.
 # Zones in the direction of travel only (margins all round would be ~1.1 m wide, more than a door):
-#   forward: slow (x 0.3) within 0.60 m of the robot, stop within 0.25 m; 0.29 m a side = robot width,
-#     so a 66 cm doorway leaves 4 cm a side; forward slow zone reaches 4 cm past robot's sides;
+#   forward: slow (x 0.3) within 0.45 m of the robot, stop within 0.25 m; 0.29 m a side = robot width,
+#     so a 66 cm doorway leaves 4 cm a side; slow zone reaches 1 cm past robot's sides;
 #   backward: the same behind the back bar;
 #   turning: `approach` polygon (footprint itself, no margin) is simulated along commanded motion for 1 s;
 #     velocity scaled down so a collision stays >= 1 s away, to zero at contact.
@@ -22,8 +22,9 @@
 #   (/collision_monitor/toggle) and back on when docking ends.
 # Safety layer 2 (robot.launch.py people:=true; off otherwise): ZED person / animal detections (people_guard.py, both
 #   ZEDs with zed.launch.py detect:=true) arrive as the `people` point cloud. In the direction of travel, as the lidar
-#   zones: people_slow (30 %) within 1.0 m ahead of the front bar when driving forward (behind the back bar when
-#   reversing), people_stop within 0.5 m; the bands reach as far to the sides (curves, people stepping in). People
+#   zones: people_slow (30 %) within 0.75 m ahead of the front bar when driving forward (behind the back bar when
+#   reversing), people_stop within 0.5 m; the bands reach 0.75 m (slow) and 0.25 m (stop) to the sides (curves,
+#   people stepping in). People
 #   beside the robot don't act on straight driving (Dec 13: the user seated behind stopped it going forward). Turning
 #   in place: octagons round the turning centre (the footprint sweeps 0.42 m): stop with a person's centre within
 #   ~0.7 m, slow within ~1.0 m (min_points 4 of a detection's 9 = about its centre inside; the approach polygon stays
@@ -82,14 +83,14 @@ collision_monitor:
       polygon_pub_topic: "collision_monitor/slow_zone"
       enabled: true
       velocity_polygons: ["forward", "backward", "rotation"]
-      forward:                           # 0.60 m ahead of robot, 4 cm wider a side
-        points: "[[0.67, 0.33], [0.67, -0.33], [0.07, -0.33], [0.07, 0.33]]"
+      forward:                           # 0.45 m ahead of robot, 1 cm wider a side (0.60 m)
+        points: "[[0.52, 0.30], [0.52, -0.30], [0.07, -0.30], [0.07, 0.30]]"
         linear_min: 0.005
         linear_max: 2.0
         theta_min: -3.0
         theta_max: 3.0
       backward:
-        points: "[[-0.31, 0.36], [-0.31, -0.36], [-0.91, -0.36], [-0.91, 0.36]]"
+        points: "[[-0.31, 0.30], [-0.31, -0.30], [-0.76, -0.30], [-0.76, 0.30]]"
         linear_min: -2.0
         linear_max: -0.005
         theta_min: -3.0
@@ -112,7 +113,7 @@ collision_monitor:
       visualize: true
       polygon_pub_topic: "collision_monitor/footprint"
       enabled: true
-    people_slow:                         # safety layer 2: person / animal within 1.0 m in direction of travel: 30 %
+    people_slow:                         # safety layer 2: person / animal within 0.75 m in direction of travel: 30 %
       type: "velocity_polygon"
       sources_names: ["people"]
       action_type: "slowdown"
@@ -124,13 +125,13 @@ collision_monitor:
       enabled: false                     # robot.launch.py people:=true
       velocity_polygons: ["forward", "backward", "rotation"]
       forward:                           # ahead of robot
-        points: "[[1.07, 1.29], [1.07, -1.29], [0.07, -1.29], [0.07, 1.29]]"
+        points: "[[0.82, 1.04], [0.82, -1.04], [0.07, -1.04], [0.07, 1.04]]"
         linear_min: 0.005
         linear_max: 2.0
         theta_min: -3.0
         theta_max: 3.0
       backward:                          # behind robot
-        points: "[[-0.31, 1.29], [-0.31, -1.29], [-1.31, -1.29], [-1.31, 1.29]]"
+        points: "[[-0.31, 1.04], [-0.31, -1.04], [-1.06, -1.04], [-1.06, 1.04]]"
         linear_min: -2.0
         linear_max: -0.005
         theta_min: -3.0
@@ -152,13 +153,13 @@ collision_monitor:
       enabled: false
       velocity_polygons: ["forward", "backward", "rotation"]
       forward:                           # ahead of robot
-        points: "[[0.57, 0.79], [0.57, -0.79], [0.07, -0.79], [0.07, 0.79]]"
+        points: "[[0.57, 0.54], [0.57, -0.54], [0.07, -0.54], [0.07, 0.54]]"
         linear_min: 0.005
         linear_max: 2.0
         theta_min: -3.0
         theta_max: 3.0
       backward:                          # behind robot
-        points: "[[-0.31, 0.79], [-0.31, -0.79], [-0.81, -0.79], [-0.81, 0.79]]"
+        points: "[[-0.31, 0.54], [-0.31, -0.54], [-0.81, -0.54], [-0.81, 0.54]]"
         linear_min: -2.0
         linear_max: -0.005
         theta_min: -3.0
