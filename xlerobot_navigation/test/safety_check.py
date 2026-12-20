@@ -119,6 +119,7 @@ def main():
     time.sleep(3.0)   # monitor sees scans and teleop
     case("clear", [], 0.2, expect=(0.2, 0.0))
     case("obstacle 0.5 m ahead (slow zone)", [(0.5, 0.0)], 0.2, expect=(0.06, 0.0))
+    case("obstacle 0.6m ahead (past the 0.45m slow zone): full speed", [(0.67, 0.0)], 0.2, expect=(0.2, 0.0))
     case("obstacle 0.25 m ahead (stop zone)", [(0.25, 0.0)], 0.2, expect=(0.0, 0.0))
     case("obstacle ahead, reversing", [(0.25, 0.0)], -0.2, expect=(-0.2, 0.0))
     case("obstacle 0.4 m behind, reversing (stop zone)", [(-0.42, 0.0)], -0.2, expect=(0.0, 0.0))
@@ -148,8 +149,9 @@ def main():
     case("turning in place, obstacle 0.55 m away", [(0.55, 0.0)], 0.0, 0.5, expect=(0.0, 0.5))
     posts = [(x / 10, s * 0.40) for x in range(2, 10) for s in (1, -1)]
     case("doorway posts at y +-0.40", posts, 0.2, expect=(0.2, 0.0))
-    posts = [(x / 10, s * 0.33) for x in range(2, 10) for s in (1, -1)]
-    case("66 cm doorway (posts at y +-0.33): slowed, not stopped", posts, 0.2, expect=(0.06, 0.0))
+    posts = [(x / 10, s * 0.33, "wall") for x in range(2, 10) for s in (1, -1)]   # frame's inner faces: 66cm apart
+    case("66 cm doorway (frame faces at y +-0.33): full speed (slow zone 1cm past the sides)", posts,
+         0.2, expect=(0.2, 0.0))
     posts = [(x / 10, s * 0.26) for x in range(2, 10) for s in (1, -1)]
     case("gap narrower than robot (posts at y +-0.26): stopped", posts, 0.2, expect=(0.0, 0.0))
 
