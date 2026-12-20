@@ -1,12 +1,15 @@
 # Overrides for both ZED X Minis (zed_wrapper's zed_camera.launch.py, ros_params_override_path).
 # Nav2 owns odom -> base_footprint (wheel odometry / EKF) and map -> odom (SLAM / AMCL):
 #    ZED's own positional tracking and its TF are off.
-# Images and depth are published at half resolution (960 x 600) to save bandwidth
+# Images and depth are published at half resolution (960 x 600) and 10 Hz to save bandwidth and CPU
 /**:
   ros__parameters:
     general:
       pub_resolution: 'CUSTOM'
       pub_downscale_factor: 2.0
+      pub_frame_rate: 10.0            # images 10 Hz (grab 30):
+                                      #  each compressed subscriber (Foxglove panel) costs a JPEG encode per frame;
+                                      #  detection stays at the grab rate; apriltag (docking) sees 10 Hz
     pos_tracking:
       pos_tracking_enabled: false
       publish_tf: false
