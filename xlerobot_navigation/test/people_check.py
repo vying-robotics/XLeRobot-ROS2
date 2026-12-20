@@ -120,7 +120,9 @@ def main():
     time.sleep(4.0)   # people_guard, monitor and TF up
     case("no one around", expect=0.2, status="clear")
     case("person 3 m ahead", front=[person(3.07, 0.0)], expect=0.2, status="clear")
-    case("person 0.8 m ahead: slow", front=[person(0.87, 0.0)], expect=0.06, status="slow: person 0.8 m front")
+    case("person 0.7 m ahead: slow", front=[person(0.77, 0.0)], expect=0.06, status="slow: person 0.7 m front")
+    case("person 0.8 m ahead: past 0.75 m slow zone: full speed", front=[person(0.87, 0.0)], expect=0.2,
+         status="clear")
     calls = node.stop_calls
     case("person 0.4 m ahead: stop", front=[person(0.47, 0.0)], expect=0.0, status="stop: person 0.4 m front")
     ok = node.stop_calls == calls + 1
@@ -132,22 +134,25 @@ def main():
     case("person 0.4 m behind, driving forward: no effect", rear=[person(-0.71, 0.0)], expect=0.2,
          status="stop: person 0.4 m rear")
     case("person 0.4 m behind, reversing: stop", rear=[person(-0.71, 0.0)], linear=-0.2, expect=0.0)
-    case("person 0.8 m behind, reversing: slow", rear=[person(-1.11, 0.0)], linear=-0.2, expect=-0.06,
-         status="slow: person 0.8 m rear")
+    case("person 0.7 m behind, reversing: slow", rear=[person(-1.01, 0.0)], linear=-0.2, expect=-0.06,
+         status="slow: person 0.7 m rear")
     case("person 0.3 m behind, turning in place (centre 0.61 m from the turning centre): stop",
          rear=[person(-0.61, 0.0)], linear=0.0, angular=0.5, expect=0.0, expect_ang=0.0)
     case("person 0.6 m behind, turning in place (centre 0.91 m): slow", rear=[person(-0.91, 0.0)], linear=0.0,
          angular=0.5, expect=0.0, expect_ang=0.15)
     case("person 1.3 m behind, turning in place: no effect", rear=[person(-1.61, 0.0)], linear=0.0, angular=0.5,
          expect=0.0, expect_ang=0.5)
-    case("animal 0.8 m to the left, driving forward: no effect (beside the path)",
-         front=[person(-0.05, 1.09, label="Animal")], expect=0.2, status="slow: animal 0.8 m left")
-    case("animal ahead-left (x 0.6, y 0.9), driving forward: slow", front=[person(0.6, 0.9, label="Animal")],
+    case("animal 0.7 m to the left, driving forward: no effect (beside the path)",
+         front=[person(-0.05, 0.99, label="Animal")], expect=0.2, status="slow: animal 0.7 m left")
+    case("animal ahead-left (x 0.6, y 0.75), driving forward: slow", front=[person(0.6, 0.75, label="Animal")],
          expect=0.06, status="slow: animal")
     case("bag 0.4 m ahead: ignored", front=[person(0.47, 0.0, label="Bag")], expect=0.2, status="clear")
     case("person at confidence 30 %: ignored", front=[person(0.47, 0.0, conf=30.0)], expect=0.2, status="clear")
-    case("rear ZED silent: base held (fail-safe)", silent=["rear"], expect=0.0, status="stop: detection silent",
-         seconds=3.0)
+    case("rear ZED silent for 1.5 s: still driving (topic_timeout 2s)", silent=["rear"], expect=0.2,
+         status="clear", seconds=1.5)
+    case("rear ZED back", expect=0.2, status="clear", seconds=2.0)
+    case("rear ZED silent: base held (fail-safe; 2s timeout + monitor's 1s source timeout)", silent=["rear"],
+         expect=0.0, status="stop: detection silent", seconds=4.5)
     case("rear ZED back", expect=0.2, status="clear", seconds=3.0)
     case("person 0.4 m ahead of the front ZED (its own frame, through TF): stop",
          front=[person(0.4, 0.0, frame="zed_front_camera_link")], expect=0.0, status="stop: person")

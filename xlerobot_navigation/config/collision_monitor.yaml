@@ -29,7 +29,7 @@
 #   in place: octagons round the turning centre (the footprint sweeps 0.42 m): stop with a person's centre within
 #   ~0.7 m, slow within ~1.0 m (min_points 4 of a detection's 9 = about its centre inside; the approach polygon stays
 #   lidar-only, it'd need half a person inside). The people zones read only that source, stop / slow only the scan.
-#   people_guard.py stops publishing when a ZED goes silent: source timeout -> stop.
+#   people_guard.py stops publishing when a ZED is silent for 2s: source timeout -> stop
 collision_monitor:
   ros__parameters:
     base_frame_id: "base_footprint"

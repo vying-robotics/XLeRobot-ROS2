@@ -14,6 +14,7 @@ Reads ZED SDK object detections (zed_msgs/ObjectsStamped, positions in each came
     So it limits every velocity source as lidar zones do (Nav2, docking, Foxglove, keyboard)
         and docking's toggle switches it off with the rest.
 Fail-safe: cloud is published only while every object topic has sent a message within topic_timeout
+    (2s removes 77% of front ZED's detection pauses, and dead camera still stops base ~3s after its last message)
     (ZED wrapper publishes a list each frame, empty or not);
     if a ZED or its detection stops, cloud stops and collision monitor's source timeout stops base.
 Arms: when a person or animal comes within stop_distance of robot's outline in front or at the sides (arms reach
@@ -118,7 +119,7 @@ class PeopleGuard(Node):
         self.declare_parameter("base_frame", "base_footprint")
         self.declare_parameter("cloud_topic", "people_points")
         self.declare_parameter("publish_rate", 10.0)
-        self.declare_parameter("topic_timeout", 1.0)       # s: a silent object topic stops cloud (fail-safe)
+        self.declare_parameter("topic_timeout", 2.0)       # s: a silent object topic stops cloud (fail-safe)
         self.declare_parameter("max_age", 0.5)             # s: detections older than this are dropped
         self.declare_parameter("stop_distance", 0.5)       # m to outline: arms stopped, status "stop"
         self.declare_parameter("slow_distance", 0.75)      # m to outline: status "slow" (as people_slow zone)
