@@ -37,6 +37,7 @@ from nav2_msgs.srv import Toggle
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -112,8 +113,6 @@ class NavSkills(Node):
         self.cmd_pub = self.create_publisher(Twist, "cmd_vel_stop", 10)  # twist_mux's top priority
         self.safety = self.create_client(Toggle, "collision_monitor/toggle", callback_group=cb)
         self.safety_off = False  # collision monitor switched off for docking's final approach
-        self.buf = Buffer()
-        TransformListener(self.buf, self)
 
         self.create_service(Trigger, "skills/dock", lambda req, res: self.on_dock(res), callback_group=cb)
         self.create_service(Trigger, "skills/undock", lambda req, res: self.on_undock(res), callback_group=cb)
@@ -245,11 +244,23 @@ class NavSkills(Node):
         if then is not None and wrapped.status == 4:   # succeeded: next leg
             then()
 
-    def robot_xy(self):
+    def robot_xy(self, wait_s: float = 1.0):
+        """Return robot's (x, y) on map now, or None without localization.
+
+        TF is listened to only for this lookup (requests only):
+            a standing Python listener decodes all of /tf (odometry 30 Hz, arm and head joints, ZED frames),
+            about a core while idle.
+        """
+        buf = Buffer()
+        listener = TransformListener(buf, self)
         try:
-            t = self.buf.lookup_transform("map", "base_footprint", rclpy.time.Time())
+            if not buf.can_transform("map", "base_footprint", rclpy.time.Time(), timeout=Duration(seconds=wait_s)):
+                return None
+            t = buf.lookup_transform("map", "base_footprint", rclpy.time.Time())
         except Exception:  # noqa: BLE001 - no localization yet
             return None
+        finally:
+            listener.unregister()
         return t.transform.translation.x, t.transform.translation.y
 
     def distance_to_dock(self):
