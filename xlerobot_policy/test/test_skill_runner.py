@@ -35,6 +35,8 @@ skill_runner:
     tidy_eraser: {task: Put the eraser in the cup, timeout_s: 5.0, session: tidy}
     lift_tray: {task: Lifts and holds, timeout_s: 6.0, ending: hold, hold_s: 1.0}
     lift_drops: {task: Put the spoon in the cup, timeout_s: 5.0, ending: hold}
+    lower_tray: {task: Lowers and releases, timeout_s: 6.0, from_hold: lift_tray}
+    lower_stuck: {task: Gets stuck, timeout_s: 6.0, from_hold: lift_tray}
 """
 
 
@@ -44,6 +46,7 @@ class FakeSession:
     "Gets stuck" moves elbow 20 deg away and holds it there (stall). "Never settles", keeps moving.
     "Never moves" keeps arms at start pose (a policy that doesn't get going).
     "Lifts and holds" moves as "Gets stuck" (a hold skill: tray lifted and held); end() leaves the arms there.
+    "Lowers and releases" brings elbow back from where it is to start pose (continues a hold: tray set down).
     """
 
     def __init__(self, node, on_event, name="default"):
@@ -66,6 +69,8 @@ class FakeSession:
                     angle = 0.0
                 elif task in ("Gets stuck", "Lifts and holds"):
                     angle = min(20.0, angle + step)
+                elif task == "Lowers and releases":
+                    angle = max(0.0, angle - step)
                 elif t < self.move_s or task == "Never settles":
                     angle = angle + step if abs(angle) < 10 else 0.0
                 else:
@@ -290,6 +295,52 @@ class SkillRunnerTests(unittest.TestCase):
         r = self.run_skill("lift_drops")
         self.assertEqual((r.outcome, r.detail), ("failed", "back at rest: not holding"))
         self.assertIsNone(self.runner.held)
+
+    def test_lower_continues_hold_and_returns_to_rest(self):
+        """from_hold skill runs only while its hold skill holds; set down at its start pose = succeeded, hold cleared."""
+        try:
+            r = self.run_skill("lower_tray")
+            self.assertEqual(r.outcome, "refused")
+            self.assertIn("lower_tray continues lift_tray's hold: arms aren't holding", r.detail)
+            self.assertEqual(self.run_skill("lift_tray").outcome, "succeeded")
+
+            r = self.run_skill("lower_tray")
+            self.assertEqual(r.outcome, "succeeded", r.detail)
+            self.assertIsNone(self.runner.held)
+            elbow = STILL_JOINTS.index("left_arm_elbow_flex")
+            self.assertLess(abs(self.runner.still[-1][1][elbow]), 3.0)
+            self.assertEqual(self.run_skill("no_check").outcome, "succeeded")   # free again
+        finally:
+            self.runner.held = None
+            time.sleep(0.3)
+
+    def test_lower_that_fails_keeps_holding(self):
+        """from_hold skill that doesn't get back to rest: stopped where the arms are, no glide home, still holding."""
+        glide = []
+        sub = self.helper.create_subscription(
+            JointState, "joint_commands", lambda m: glide.append(m) if len(m.name) == 10 else None, 50)
+        try:
+            self.assertEqual(self.run_skill("lift_tray").outcome, "succeeded")
+            r = self.run_skill("lower_stuck")
+            self.assertEqual(r.outcome, "stalled")
+            time.sleep(0.5)
+
+            self.assertEqual(glide, [])                       # no return move with tray gripped
+            self.assertEqual(self.runner.held[0], "lift_tray")
+            self.assertEqual(self.run_skill("no_check").outcome, "refused")
+            back = self.call("skills/return_to_rest")
+            self.assertEqual((back.success, back.message), (True, "arms back at rest"))
+        finally:
+            self.helper.destroy_subscription(sub)
+            self.runner.held = None
+            time.sleep(0.3)
+
+    def test_from_hold_must_name_a_hold_skill(self):
+        bad = self.tmp / "bad_from_hold.yaml"
+        bad.write_text(SKILLS.replace("from_hold: lift_tray}\n    lower_stuck", "from_hold: no_check}\n    lower_stuck"))
+        with self.assertRaisesRegex(ValueError, "lower_tray: no_check"):
+            SkillRunner(session_factory=lambda on_event, name="default": None,
+                        parameter_overrides=[Parameter("skills_file", value=str(bad))])
 
     def test_session_end_stops_without_return(self):
         """LeRobotSession.end(): segment stopped and policy paused as in reset(), no return move requested.

@@ -24,6 +24,11 @@ Hold ending (skill `ending: hold`, e.g. lifting the tray to carry it): done = ar
     Every ending stops policy where the arms are: episode saved, no return move, driver keeps the pose.
     Other skills are refused while arms hold away from rest;
         skills/return_to_rest (once person has taken the item) glides them back and resets session.
+Continuing a hold (skill `from_hold: <hold skill>`, e.g. lower_tray after lift_tray):
+    runs only while that skill holds, from held pose;
+    done = arms settled back at hold skill's start pose (tray set down, released) -> usual reset, hold cleared.
+    Any other outcome stops policy where arms are (no return move with the tray still gripped):
+        still holding, skills/return_to_rest or hand-over as before.
 
 runs.csv: outcome_source is auto (runner's verdict).
     Set it to human after checking a run's video (flywheel harvest) or label live with skill_trials (label_run service).
@@ -53,7 +58,8 @@ import yaml
 
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
             "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True,
-            "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0, "ending": "rest", "hold_s": 3.0}
+            "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0, "ending": "rest", "hold_s": 3.0,
+            "from_hold": ""}
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
                                                                                                         #   excluded
@@ -80,6 +86,10 @@ class SkillRunner(Node):
         endings = {f"{n}: {s['ending']}" for n, s in self.skills.items() if s["ending"] not in ("rest", "hold")}
         if endings:
             raise ValueError(f"skill ending must be rest or hold: {', '.join(sorted(endings))}")
+        bad = {f"{n}: {s['from_hold']}" for n, s in self.skills.items()
+               if s["from_hold"] and (s["ending"] != "rest" or self.skills.get(s["from_hold"], {}).get("ending") != "hold")}
+        if bad:
+            raise ValueError(f"from_hold must name a hold skill, in a skill ending at rest: {', '.join(sorted(bad))}")
 
         self.cb = ReentrantCallbackGroup()
         self.busy = threading.Lock()
@@ -300,6 +310,9 @@ class SkillRunner(Node):
         outcome, detail, last_answer = "", "", ""
         rest = list(self.still[-1][1]) if self.still else None   # runs start at rest (previous run's reset)
         moved = False   # arms got moved_deg away from rest: only then can settling back count as done
+        from_hold = self.held is not None   # refusal(): only a skill continuing this hold gets here while holding
+        if from_hold:
+            rest, moved = list(self.held[1]), True   # starts away from rest: back at the hold skill's start = done
         hold = skill["ending"] == "hold"
         while not outcome:
             time.sleep(0.1)
@@ -337,14 +350,16 @@ class SkillRunner(Node):
             self.feedback(goal_handle, last_answer)
 
         accepted = False
-        if hold and not self.session.failed:   # hold ending: stop where arms are, no return move
+        keep_holding = from_hold and outcome != "succeeded"   # not set down: don't move home with tray gripped
+        if (hold or keep_holding) and not self.session.failed:   # stop where arms are, no return move
             self.set_phase("stopping", goal_handle)
             self.segment_ended.clear()
             accepted = self.session.end()   # pauses policy at once; LeRobot saves, then holds the pose
             if not (accepted and self.segment_ended.wait(skill["reset_timeout_s"])):
                 outcome, detail = "failed", "policy did not stop"
-            if rest is not None and self.off_rest(rest) >= skill["rest_deg"]:
+            if hold and rest is not None and self.off_rest(rest) >= skill["rest_deg"]:
                 self.held = (goal.skill, rest)   # other skills refused until skills/return_to_rest
+            # keep_holding: self.held stays (hold skill and its start pose)
         elif outcome != "failed":   # every other ending returns arms to rest
             self.set_phase("resetting", goal_handle)
             self.reset_done.clear()
@@ -353,6 +368,8 @@ class SkillRunner(Node):
                 self.glide_home(rest, skill["glide_s"])   # arm doesn't hang over table while the run saves
             if not (accepted and self.reset_done.wait(skill["reset_timeout_s"])):
                 outcome, detail = "failed", "arms did not report back at rest"
+            elif from_hold:
+                self.held = None   # set down and back at rest
         result.outcome, result.detail = outcome, detail or last_answer
         result.duration_s = time.monotonic() - self.started
         result.episode = self.episode_index(goal, saved_before, accepted)
@@ -410,8 +427,10 @@ class SkillRunner(Node):
             return f"unknown skill '{goal.skill}' (skills: {', '.join(self.skills)})"
         if self.session.failed:
             return "policy session failed: restart the skill runner"
-        if self.held is not None:
+        if self.held is not None and skill["from_hold"] != self.held[0]:
             return f"arms holding after {self.held[0]}: take the item, then skills/return_to_rest"
+        if self.held is None and skill["from_hold"]:
+            return f"{goal.skill} continues {skill['from_hold']}'s hold: arms aren't holding"
         if skill["require_docked"] and self.get_parameter("check_docked").value:
             xy = self.map_xy()
             if xy is None:
