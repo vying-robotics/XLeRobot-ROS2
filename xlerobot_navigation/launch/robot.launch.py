@@ -30,6 +30,7 @@ Arms are not commanded here
 """
 import os
 from pathlib import Path
+import sys
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -39,6 +40,9 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))    # nav_composition.py, installed beside launch files
+from nav_composition import lifecycle_manager, nav_nodes    # noqa: E402 - after the path insert
 
 
 def generate_launch_description():
@@ -63,6 +67,8 @@ def generate_launch_description():
         DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
                               description="servo buses: xlerobot_driver, or the ros2_control plugin "
                                           "(xlerobot_hardware)"),
+        DeclareLaunchArgument("composition", default_value="true", choices=["true", "false"],
+                              description="collision monitor + its lifecycle manager in one process"),
         DeclareLaunchArgument("safety", default_value="true", choices=["true", "false"],
                               description="lidar proximity stop between twist_mux and the base (collision monitor)"),
         DeclareLaunchArgument("people", default_value="false", choices=["true", "false"],
@@ -95,17 +101,15 @@ def generate_launch_description():
              parameters=[str(Path(get_package_share_directory("xlerobot_bringup")) / "config" / "twist_mux.yaml")],
              remappings=[("cmd_vel_out",
                           PythonExpression(["'cmd_vel_mux' if '", safety, "' == 'true' else 'cmd_vel'"]))]),
-        Node(package="nav2_collision_monitor", executable="collision_monitor", name="collision_monitor",
-             output="screen",
-             parameters=[str(share / "config" / "collision_monitor.yaml"),
-                         {name: ParameterValue(people_on, value_type=bool)    # people source + zones: people:=true
-                          for name in ("people.enabled", "people_slow.enabled", "people_stop.enabled")}],
-             condition=IfCondition(safety)),
+        *nav_nodes("safety_container", [
+            {"package": "nav2_collision_monitor", "plugin": "nav2_collision_monitor::CollisionMonitor",
+             "executable": "collision_monitor", "name": "collision_monitor",
+             "parameters": [str(share / "config" / "collision_monitor.yaml"),
+                            {name: ParameterValue(people_on, value_type=bool)    # people source + zones: people:=true
+                             for name in ("people.enabled", "people_slow.enabled", "people_stop.enabled")}]},
+            lifecycle_manager("lifecycle_manager_safety", ["collision_monitor"])], condition=safety),
         Node(package="xlerobot_navigation", executable="people_guard.py", name="people_guard", output="screen",
              condition=IfCondition(people_on)),
-        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_safety",
-             output="screen", parameters=[{"autostart": True, "node_names": ["collision_monitor"]}],
-             condition=IfCondition(safety)),
         # With EKF, it publishes odom -> base_footprint and wheel odometry only publishes /odom
         Node(package="xlerobot_navigation", executable="wheel_odometry.py", name="wheel_odometry", output="screen",
              parameters=[{"publish_tf": ParameterValue(PythonExpression(["'", ekf, "' != 'true'"]), value_type=bool)}],

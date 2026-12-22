@@ -9,12 +9,15 @@
     ros2 action send_goal /undock_robot nav2_msgs/action/UndockRobot "{dock_type: workbench_dock}"
 """
 from pathlib import Path
+import sys
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+sys.path.insert(0, str(Path(__file__).resolve().parent))    # nav_composition.py, installed beside launch files
+from nav_composition import lifecycle_manager, nav_nodes    # noqa: E402 - after path insert
 
 IMAGE = "/zed_front/zed_node/rgb/color/rect/image"
 
@@ -25,13 +28,16 @@ def generate_launch_description():
         DeclareLaunchArgument("docking_params", default_value=str(config / "docking.yaml"),
                               description="Extra docking parameters on top of config/docking.yaml: "
                                           "tag-to-dock calibration, dock pose (robot profile)"),
-        Node(package="apriltag_ros", executable="apriltag_node", name="apriltag", output="screen",
-             parameters=[str(config / "apriltag.yaml")],
-             remappings=[("image_rect", IMAGE), ("camera_info", IMAGE.rsplit("/", 1)[0] + "/camera_info")]),
+        DeclareLaunchArgument("composition", default_value="true", choices=["true", "false"],
+                              description="servers as components in one process (false: one process each)"),
         Node(package="xlerobot_navigation", executable="dock_pose_relay.py", name="dock_pose_relay", output="screen"),
-        Node(package="opennav_docking", executable="opennav_docking", name="docking_server", output="screen",
-             parameters=[str(config / "docking.yaml"), LaunchConfiguration("docking_params")],
-             remappings=[("cmd_vel", "cmd_vel_nav")]),
-        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_docking",
-             output="screen", parameters=[{"autostart": True, "node_names": ["docking_server"]}]),
+        *nav_nodes("docking_container", [
+            {"package": "apriltag_ros", "plugin": "AprilTagNode", "executable": "apriltag_node", "name": "apriltag",
+             "parameters": [str(config / "apriltag.yaml")],
+             "remappings": [("image_rect", IMAGE), ("camera_info", IMAGE.rsplit("/", 1)[0] + "/camera_info")]},
+            {"package": "opennav_docking", "plugin": "opennav_docking::DockingServer", "executable": "opennav_docking",
+             "name": "docking_server",
+             "parameters": [str(config / "docking.yaml"), LaunchConfiguration("docking_params")],
+             "remappings": [("cmd_vel", "cmd_vel_nav")]},
+            lifecycle_manager("lifecycle_manager_docking", ["docking_server"])]),
     ])
