@@ -297,7 +297,7 @@ class SkillRunnerTests(unittest.TestCase):
         self.assertIsNone(self.runner.held)
 
     def test_lower_continues_hold_and_returns_to_rest(self):
-        """from_hold skill runs only while its hold skill holds; set down at its start pose = succeeded, hold cleared."""
+        """from_hold skill runs only while its hold skill holds; set down at its start pose: succeeded, hold cleared."""
         try:
             r = self.run_skill("lower_tray")
             self.assertEqual(r.outcome, "refused")
@@ -337,7 +337,8 @@ class SkillRunnerTests(unittest.TestCase):
 
     def test_from_hold_must_name_a_hold_skill(self):
         bad = self.tmp / "bad_from_hold.yaml"
-        bad.write_text(SKILLS.replace("from_hold: lift_tray}\n    lower_stuck", "from_hold: no_check}\n    lower_stuck"))
+        bad.write_text(SKILLS.replace("from_hold: lift_tray}\n    lower_stuck",
+                                      "from_hold: no_check}\n    lower_stuck"))
         with self.assertRaisesRegex(ValueError, "lower_tray: no_check"):
             SkillRunner(session_factory=lambda on_event, name="default": None,
                         parameter_overrides=[Parameter("skills_file", value=str(bad))])

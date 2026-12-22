@@ -87,7 +87,8 @@ class SkillRunner(Node):
         if endings:
             raise ValueError(f"skill ending must be rest or hold: {', '.join(sorted(endings))}")
         bad = {f"{n}: {s['from_hold']}" for n, s in self.skills.items()
-               if s["from_hold"] and (s["ending"] != "rest" or self.skills.get(s["from_hold"], {}).get("ending") != "hold")}
+               if s["from_hold"]
+               and (s["ending"] != "rest" or self.skills.get(s["from_hold"], {}).get("ending") != "hold")}
         if bad:
             raise ValueError(f"from_hold must name a hold skill, in a skill ending at rest: {', '.join(sorted(bad))}")
 
