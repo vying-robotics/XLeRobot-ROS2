@@ -47,7 +47,10 @@ def generate_launch_description():
                 "serial_number": serial,
                 "publish_tf": "false",
                 "publish_map_tf": "false",
-                "publish_imu_tf": "true",   # camera -> IMU frame, needed to fuse gyro (EKF)
+                # camera -> IMU frame:
+                #   front only, its gyro is fused (EKF, imu0);
+                #   rear's (~100 Hz) has no user and every TF listener decodes it
+                "publish_imu_tf": "true" if name == "zed_front" else "false",
                 "ros_params_override_path": override,
             }.items(),
             condition=IfCondition(LaunchConfiguration(name.removeprefix("zed_"))),
