@@ -3,7 +3,7 @@
 # Printed tag36h11 ID 0, black square measured 150 mm (calibration/apriltag36h11_id0_150mm_letter.pdf)
 apriltag:
   ros__parameters:
-    image_transport: raw
+    image_transport: compressed    # raw images overflow UDP buffer
     family: 36h11
     size: 0.150
     max_hamming: 0
