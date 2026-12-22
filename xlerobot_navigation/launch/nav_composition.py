@@ -1,6 +1,7 @@
 """Nav2 servers as components in one process per launch file, or as separate processes (composition:=false).
 
-With ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST, Fast DDS looks for peers only in participant slots 0-31 (one slot per process).
+With ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST, Fast DDS looks for peers only in participant slots 0-31
+    (one slot per process).
     Nav stack, ZEDs, and helpers filled all 32, so two later processes never found each other.
     One container per launch file frees a slot per extra server.
 Components share their process's executor setup
