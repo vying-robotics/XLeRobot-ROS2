@@ -67,7 +67,7 @@ class SkillRunner(Node):
         self.declare_parameter("dock_xy", [0.0, 0.0])           # docked base_footprint in map: map's origin
                                                                 #   when mapping starts docked (robot profile's
                                                                 #   places.yaml dock_xy; pass it if yours differs)
-        self.declare_parameter("docked_tolerance", 0.05)
+        self.declare_parameter("docked_tolerance", 0.10)
         self.declare_parameter("runs_file", "")                  # default: runs.csv in recorded dataset,
                                                                  #   else ~/xlerobot_runs
         spec = yaml.safe_load(Path(self.get_parameter("skills_file").value).read_text())["skill_runner"]
