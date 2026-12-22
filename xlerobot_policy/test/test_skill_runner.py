@@ -179,20 +179,28 @@ class SkillRunnerTests(unittest.TestCase):
         try:
             self.assertIn("no map pose", self.runner.refusal(goal, skill))
             tf = TransformBroadcaster(self.helper)   # on robot: AMCL + odometry on /tf, sent continuously
-            for x, expected in ((0.30, "not docked: 30 cm from the dock"), (0.01, "")):
-                msg = TransformStamped()
-                msg.header.frame_id, msg.child_frame_id = "map", "base_footprint"
-                msg.transform.translation.x, msg.transform.rotation.w = x, 1.0
-                deadline = time.monotonic() + 3.0
+            msg = TransformStamped()
+            msg.header.frame_id, msg.child_frame_id = "map", "base_footprint"
+            msg.transform.rotation.w = 1.0
+            sending = threading.Event()
+            sending.set()
 
-                while time.monotonic() < deadline:
+            def send():   # in the background: runner listens to TF only during its lookup (map_xy)
+                while sending.is_set():
                     msg.header.stamp = self.helper.get_clock().now().to_msg()
                     tf.sendTransform(msg)
                     time.sleep(0.05)
-                    if self.runner.refusal(goal, skill) == expected:
-                        break
+
+            sender = threading.Thread(target=send, daemon=True)
+            sender.start()
+            for x, expected in ((0.30, "not docked: 30 cm from the dock"), (0.01, "")):
+                msg.transform.translation.x = x
+                time.sleep(0.2)
                 self.assertEqual(self.runner.refusal(goal, skill), expected)
         finally:
+            if "sending" in locals():
+                sending.clear()
+                sender.join(timeout=1.0)
             self.runner.set_parameters([Parameter("check_docked", value=False)])
 
     def test_episode_numbered_at_start(self):

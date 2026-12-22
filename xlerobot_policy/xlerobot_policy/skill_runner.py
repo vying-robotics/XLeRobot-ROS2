@@ -38,6 +38,7 @@ import time
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile
@@ -99,10 +100,6 @@ class SkillRunner(Node):
         self.command_pub = self.create_publisher(JointState, "joint_commands", 10)   # glide home before save
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data,
                                  callback_group=self.cb)
-        # docked check: robot's map position from TF (map -> base_footprint), as nav_skills reads it;
-        #   AMCL's pose topic is latched (a volatile subscription never got it) and stale (sent only after moving)
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
         ActionServer(self, RunSkill, "skills/run_skill", execute_callback=self.execute, goal_callback=self.on_goal,
                      cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=self.cb)
         self.client = ActionClient(self, RunSkill, "skills/run_skill", callback_group=self.cb)
@@ -139,12 +136,18 @@ class SkillRunner(Node):
         while self.still and now - self.still[0][0] > self.keep_s:
             self.still.popleft()
 
-    def map_xy(self) -> tuple[float, float] | None:
-        """Robot's position in map (map -> base_footprint); None without localization."""
+    def map_xy(self, wait_s: float = 1.0) -> tuple[float, float] | None:
+        """Robot's position in map (map -> base_footprint); None without localization. TF only for this lookup."""
+        buf = Buffer()
+        listener = TransformListener(buf, self)
         try:
-            t = self.tf_buffer.lookup_transform("map", "base_footprint", rclpy.time.Time())
+            if not buf.can_transform("map", "base_footprint", rclpy.time.Time(), timeout=Duration(seconds=wait_s)):
+                return None
+            t = buf.lookup_transform("map", "base_footprint", rclpy.time.Time())
         except Exception:  # noqa: BLE001 - no localization yet
             return None
+        finally:
+            listener.unregister()
         return t.transform.translation.x, t.transform.translation.y
 
     def motion(self, window_s: float) -> float | None:
