@@ -33,7 +33,7 @@ skill_runner:
     stuck: {task: Gets stuck, timeout_s: 6.0}
     still_start: {task: Never moves, timeout_s: 5.0}
     tidy_eraser: {task: Put the eraser in the cup, timeout_s: 5.0, session: tidy}
-    lift_tray: {task: Lifts and holds, timeout_s: 6.0, ending: hold, hold_s: 1.0}
+    lift_tray: {task: Lifts and holds, timeout_s: 6.0, ending: hold, hold_s: 1.0, release_open: 30, release_s: 0.3}
     lift_drops: {task: Put the spoon in the cup, timeout_s: 5.0, ending: hold}
     lower_tray: {task: Lowers and releases, timeout_s: 6.0, from_hold: lift_tray}
     lower_stuck: {task: Gets stuck, timeout_s: 6.0, from_hold: lift_tray}
@@ -261,9 +261,11 @@ class SkillRunnerTests(unittest.TestCase):
 
         Other skills refused until skills/return_to_rest glides arms back.
         """
-        glide = []
+        glide, order = [], []
         sub = self.helper.create_subscription(
-            JointState, "joint_commands", lambda m: glide.append(m) if len(m.name) == 10 else None, 50)
+            JointState, "joint_commands",
+            lambda m: order.append("grippers") if "left_arm_gripper" in m.name
+            else (order.append("glide"), glide.append(m)) if len(m.name) == 10 else None, 50)
         self.assertTrue(self.helper.create_client(Trigger, "skills/return_to_rest").wait_for_service(timeout_sec=5.0))
         elbow = STILL_JOINTS.index("left_arm_elbow_flex")
         try:
@@ -277,9 +279,12 @@ class SkillRunnerTests(unittest.TestCase):
             self.assertEqual(r.outcome, "refused")
             self.assertIn("arms holding after lift_tray", r.detail)
 
+            order.clear()
             back = self.call("skills/return_to_rest")
             self.assertEqual((back.success, back.message), (True, "arms back at rest"))
             self.assertGreater(len(glide), 3)
+            self.assertIn("grippers", order)                                   # grippers opened (release_open) ...
+            self.assertLess(order.index("grippers"), order.index("glide"))     # ... before arms moved
             self.assertLess(abs(glide[-1].position[glide[-1].name.index("left_arm_elbow_flex")]), radians(3.0))
             self.assertIsNone(self.runner.held)
             self.assertEqual(self.run_skill("no_check").outcome, "succeeded")

@@ -23,7 +23,9 @@ Hold ending (skill `ending: hold`, e.g. lifting the tray to carry it): done = ar
     then still for hold_s away from rest (back still at rest = failed: not holding).
     Every ending stops policy where the arms are: episode saved, no return move, driver keeps the pose.
     Other skills are refused while arms hold away from rest;
-        skills/return_to_rest (once person has taken the item) glides them back and resets session.
+        skills/return_to_rest (once person has taken item) glides them back and resets session;
+        a hold skill with release_open > 0 first opens both grippers to that (percent) for release_s seconds,
+        so a held item is let go before the arms move, not pulled out of closed fingers.
 Continuing a hold (skill `from_hold: <hold skill>`, e.g. lower_tray after lift_tray):
     runs only while that skill holds, from held pose;
     done = arms settled back at hold skill's start pose (tray set down, released) -> usual reset, hold cleared.
@@ -59,7 +61,8 @@ import yaml
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
             "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True,
             "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0, "ending": "rest", "hold_s": 3.0,
-            "from_hold": ""}
+            "from_hold": "", "release_open": 0.0, "release_s": 1.0}
+GRIPPERS = ("left_arm_gripper", "right_arm_gripper")
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
                                                                                                         #   excluded
@@ -209,7 +212,8 @@ class SkillRunner(Node):
     def on_return_to_rest(self, _req, res):
         """Arms back to rest after hold ending, once person has taken the item.
 
-        Glides them to run's start pose, then resets session (LeRobot's return to its initial pose, grippers too).
+        Opens grippers first if skill says so (release_open), glides arms to run's start pose,
+            then resets session (LeRobot's return to its initial pose, grippers too).
         """
         if not self.busy.acquire(blocking=False):
             res.success, res.message = False, f"busy: {self.skill_name} running"
@@ -222,6 +226,8 @@ class SkillRunner(Node):
             skill = self.skills[name]
             self.phase = "resetting"
             self.publish_status(f"{name}: returning to rest")
+            if skill["release_open"] > 0:
+                self.open_grippers(skill["release_open"], skill["release_s"])
             self.glide_home(rest, skill["glide_s"])
             self.reset_done.clear()
             if self.session.reset() and self.reset_done.wait(skill["reset_timeout_s"]):
@@ -386,6 +392,14 @@ class SkillRunner(Node):
         if self.session.episodes_recorded() > saved_before or save_requested:
             return saved_before
         return -1
+
+    def open_grippers(self, percent: float, seconds: float) -> None:
+        """Command both grippers open to percent (driver's 0-100 opening; ROS units 0-1) for seconds, at 30 Hz."""
+        msg = JointState(name=list(GRIPPERS), position=[min(1.0, max(0.0, percent / 100.0))] * len(GRIPPERS))
+        for _ in range(max(1, int(seconds * 30))):
+            msg.header.stamp = self.get_clock().now().to_msg()
+            self.command_pub.publish(msg)
+            time.sleep(1 / 30)
 
     def glide_home(self, rest: list[float], seconds: float) -> None:
         """Move arm joints from where they are to run's start pose (smoothstep, 30 Hz), grippers left as they are.
