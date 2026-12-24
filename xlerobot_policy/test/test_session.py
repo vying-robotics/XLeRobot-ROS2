@@ -15,10 +15,10 @@ def test_runner_passes_session_option(monkeypatch) -> None:
     made = []
 
     class FakeLeRobotSession:
-        def __init__(self, args, on_event, encode_after_run=True):
-            made.append((args, encode_after_run))
+        def __init__(self, args, on_event, encode_after_run=True, engine_log=""):
+            made.append((args, encode_after_run, engine_log))
 
     monkeypatch.setattr(session, "LeRobotSession", FakeLeRobotSession)
     skill_runner._lerobot_session({"args": ["--a"]}, None)
-    skill_runner._lerobot_session({"args": ["--b"], "encode_after_run": False}, None)
-    assert made == [(["--a"], True), (["--b"], False)]
+    skill_runner._lerobot_session({"args": ["--b"], "encode_after_run": False}, None, "/tmp/engine.log")
+    assert made == [(["--a"], True, ""), (["--b"], False, "/tmp/engine.log")]

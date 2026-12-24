@@ -37,6 +37,7 @@ skill_runner:
     lift_drops: {task: Put the spoon in the cup, timeout_s: 5.0, ending: hold}
     lower_tray: {task: Lowers and releases, timeout_s: 6.0, from_hold: lift_tray}
     lower_stuck: {task: Gets stuck, timeout_s: 6.0, from_hold: lift_tray}
+    lower_quick: {task: Lowers and releases, timeout_s: 4.0, from_hold: lift_tray, first_request_s: 0.5}
 """
 
 
@@ -47,6 +48,7 @@ class FakeSession:
     "Never moves" keeps arms at start pose (a policy that doesn't get going).
     "Lifts and holds" moves as "Gets stuck" (a hold skill: tray lifted and held); end() leaves the arms there.
     "Lowers and releases" brings elbow back from where it is to start pose (continues a hold: tray set down).
+    silent_starts: that many next starts send no policy request and don't move (tray lowering stall).
     """
 
     def __init__(self, node, on_event, name="default"):
@@ -59,11 +61,13 @@ class FakeSession:
         self.runs_file = ""
         self.episodes = -1                          # episodes saved (-1: not recording)
         self.reset_s, self.save_s = 0.2, 0.1        # reset_done and episode save arrive after these
+        self.sent, self.silent, self.silent_starts, self.ends = 0, False, 0, 0   # policy requests, stall script
 
     def loop(self):
         angle, step = 0.0, 1.0
         while True:
-            if self.moving.is_set():
+            if self.moving.is_set() and not self.silent:
+                self.sent += 1
                 task, t = self.tasks[-1], time.monotonic() - self.started
                 if task == "Never moves":
                     angle = 0.0
@@ -81,6 +85,8 @@ class FakeSession:
     def start(self, task):
         self.tasks.append(task)
         self.started = time.monotonic()
+        self.silent = self.silent_starts > 0
+        self.silent_starts -= self.silent
         self.moving.set()
         return True
 
@@ -94,6 +100,7 @@ class FakeSession:
 
     def end(self):
         self.moving.clear()   # hold ending: arms stay where they are
+        self.ends += 1
         threading.Timer(self.reset_s, self.on_event, ("segment_ended", None)).start()
         if self.episodes >= 0:
             threading.Timer(self.save_s, lambda: setattr(self, "episodes", self.episodes + 1)).start()
@@ -106,6 +113,12 @@ class FakeSession:
 
     def episodes_recorded(self):
         return self.episodes
+
+    def requests(self):
+        return self.sent
+
+    def diagnose(self):
+        return "fake engine"
 
     def close(self):
         self.closed = True
@@ -337,6 +350,42 @@ class SkillRunnerTests(unittest.TestCase):
             self.assertEqual((back.success, back.message), (True, "arms back at rest"))
         finally:
             self.helper.destroy_subscription(sub)
+            self.runner.held = None
+            time.sleep(0.3)
+
+    def test_lower_without_policy_requests_restarts_once(self):
+        """from_hold run whose policy never asks for actions: segment restarted once from the hold, then sets down."""
+        try:
+            self.assertEqual(self.run_skill("lift_tray").outcome, "succeeded")
+            tasks, ends = len(self.session.tasks), self.session.ends
+            self.session.silent_starts = 1
+            r = self.run_skill("lower_quick")
+            self.assertEqual(r.outcome, "succeeded", r.detail)
+            self.assertEqual(self.session.tasks[tasks:], ["Lowers and releases"] * 2)   # started, restarted
+            self.assertEqual(self.session.ends, ends + 1)                               # one stop, no return move
+            self.assertIsNone(self.runner.held)
+        finally:
+            self.session.silent_starts = 0
+            if self.runner.held is not None:
+                self.call("skills/return_to_rest")
+            self.runner.held = None
+            time.sleep(0.3)
+
+    def test_lower_still_silent_after_restart_keeps_holding(self):
+        """No second restart: still no requests -> run ends (timeout) where the arms are, tray still held."""
+        try:
+            self.assertEqual(self.run_skill("lift_tray").outcome, "succeeded")
+            tasks = len(self.session.tasks)
+            self.session.silent_starts = 2
+            r = self.run_skill("lower_quick")
+            self.assertIn(r.outcome, ("stalled", "timeout"), r.detail)   # stall rule or timeout, whichever first
+            self.assertEqual(self.session.tasks[tasks:], ["Lowers and releases"] * 2)   # one restart only
+            self.assertEqual(self.runner.held[0], "lift_tray")
+        finally:
+            self.session.silent_starts = 0
+            if self.runner.held is not None:   # arms back at rest whatever failed, for the next tests
+                back = self.call("skills/return_to_rest")
+                self.assertEqual((back.success, back.message), (True, "arms back at rest"))
             self.runner.held = None
             time.sleep(0.3)
 

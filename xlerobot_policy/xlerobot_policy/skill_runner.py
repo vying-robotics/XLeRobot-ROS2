@@ -28,6 +28,9 @@ Hold ending (skill `ending: hold`, e.g. lifting the tray to carry it): done = ar
         so a held item is let go before the arms move, not pulled out of closed fingers.
 Continuing a hold (skill `from_hold: <hold skill>`, e.g. lower_tray after lift_tray):
     runs only while that skill holds, from held pose;
+    no policy request within first_request_s (served policy): engine and its worker's wait logged,
+        segment restarted once from hold (end + start, no return move): tray lowering stall,
+        where client never asked for actions after the hold;
     done = arms settled back at hold skill's start pose (tray set down, released) -> usual reset, hold cleared.
     Any other outcome stops policy where arms are (no return move with the tray still gripped):
         still holding, skills/return_to_rest or hand-over as before.
@@ -61,7 +64,7 @@ import yaml
 DEFAULTS = {"timeout_s": 60.0, "min_run_s": 5.0, "still_window_s": 2.0, "still_deg": 3.0, "rest_deg": 5.0,
             "stall_s": 8.0, "answer_timeout_s": 15.0, "reset_timeout_s": 20.0, "require_docked": True,
             "moved_deg": 15.0, "start_s": 15.0, "glide_s": 3.0, "ending": "rest", "hold_s": 3.0,
-            "from_hold": "", "release_open": 0.0, "release_s": 1.0}
+            "from_hold": "", "release_open": 0.0, "release_s": 1.0, "first_request_s": 3.0}
 GRIPPERS = ("left_arm_gripper", "right_arm_gripper")
 STILL_JOINTS = [f"{side}_arm_{j}" for side in ("left", "right")
                 for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")]   # grippers
@@ -79,6 +82,8 @@ class SkillRunner(Node):
         self.declare_parameter("docked_tolerance", 0.10)
         self.declare_parameter("runs_file", "")                  # default: runs.csv in recorded dataset,
                                                                  #   else ~/xlerobot_runs
+        self.declare_parameter("engine_log_dir", "~/skill_runner_logs")   # LeRobot remote inference events
+                                                                          #   (DEBUG) per session; "" = off
         spec = yaml.safe_load(Path(self.get_parameter("skills_file").value).read_text())["skill_runner"]
         self.defaults = {**DEFAULTS, **spec.get("defaults", {})}
         self.skills: dict[str, dict] = {name: {**self.defaults, **s} for name, s in spec["skills"].items()}
@@ -125,7 +130,8 @@ class SkillRunner(Node):
         self.create_service(LabelRun, "skills/label_run", self.on_label, callback_group=self.cb)
 
         self.make_session = session_factory or (
-            lambda on_event, name="default": _lerobot_session(self.sessions[name], on_event))
+            lambda on_event, name="default": _lerobot_session(self.sessions[name], on_event,
+                                                              self.engine_log(name)))
         self.session_name = "default"
         self.session = self.make_session(self.on_session_event, "default")
         self.publish_status()
@@ -321,6 +327,7 @@ class SkillRunner(Node):
         if from_hold:
             rest, moved = list(self.held[1]), True   # starts away from rest: back at the hold skill's start = done
         hold = skill["ending"] == "hold"
+        requests, restarted = (self.session.requests() if from_hold else -1), False
         while not outcome:
             time.sleep(0.1)
             if rest is None and self.still:   # no joint state before the start: first one after it (arms still at rest)
@@ -331,6 +338,21 @@ class SkillRunner(Node):
                 outcome = "canceled"
             elif self.session.failed:
                 outcome, detail = "failed", self.session.failed.strip().splitlines()[-1]
+            elif requests >= 0 and elapsed > skill["first_request_s"]:
+                if self.session.requests() > requests:
+                    requests = -1   # policy asked for actions: carry on
+                else:
+                    self.get_logger().warning(f"{goal.skill}: no policy request {elapsed:.1f} s after start from "
+                                              f"the hold: {self.session.diagnose()}")
+                    requests = -1
+                    if not restarted:
+                        restarted = True
+                        saved_before, error = self.restart_from_hold(skill, task, saved_before)
+                        if error:
+                            outcome, detail = "failed", error
+                        else:
+                            requests = self.session.requests()
+                            self.started = time.monotonic()
             elif elapsed > timeout:
                 outcome = "timeout"
             elif not moved:
@@ -381,6 +403,27 @@ class SkillRunner(Node):
         result.duration_s = time.monotonic() - self.started
         result.episode = self.episode_index(goal, saved_before, accepted)
         return result
+
+    def restart_from_hold(self, skill: dict, task: str, saved_before: int) -> tuple[int, str]:
+        """Stop a from_hold segment that got no policy request and start it again, still holding (no return move).
+
+        Returns this run's episode base (the stopped segment saves an episode of its own) and "" or why it failed.
+        """
+        self.segment_ended.clear()
+        if not (self.session.end() and self.segment_ended.wait(skill["reset_timeout_s"])):
+            return saved_before, "policy did not stop for the restart"
+        saved = self.session.episodes_recorded()
+        if not self.session.start(task):
+            return saved, f"session refused task '{task}' on the restart"
+        self.get_logger().info(f"{self.skill_name}: segment restarted from the hold")
+        return (saved if saved_before >= 0 else saved_before), ""
+
+    def engine_log(self, session: str) -> str:
+        """Per-session file for LeRobot's remote inference events, "" when engine_log_dir is off or missing."""
+        folder = Path(self.get_parameter("engine_log_dir").value).expanduser()
+        if not self.get_parameter("engine_log_dir").value or not folder.is_dir():
+            return ""
+        return str(folder / f"engine_{session}_{time.strftime('%Y%m%d_%H%M%S')}.log")
 
     def episode_index(self, goal, saved_before: int, save_requested: bool) -> int:
         """Return run's episode: the one saved after saved_before episodes, also while its save is still running.
@@ -510,10 +553,11 @@ class SkillRunner(Node):
         self.session.close()
 
 
-def _lerobot_session(spec: dict, on_event):
+def _lerobot_session(spec: dict, on_event, engine_log: str = ""):
     """spec: a skills-file session ({policy, args, encode_after_run (default true: video encoded after each run)})."""
     from xlerobot_policy.session import LeRobotSession
-    return LeRobotSession(spec["args"], on_event, encode_after_run=spec.get("encode_after_run", True))
+    return LeRobotSession(spec["args"], on_event, encode_after_run=spec.get("encode_after_run", True),
+                          engine_log=engine_log)
 
 
 def main(args: list[str] | None = None) -> None:

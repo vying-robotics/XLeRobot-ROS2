@@ -7,9 +7,11 @@ Built from the same flags as lerobot-rollout (training/rollout_real.sh), e.g.
     or --strategy.type=base (no recording)
 """
 from collections.abc import Callable
+import logging
 from pathlib import Path
 import sys
 import threading
+import traceback
 from typing import Protocol
 
 EventCallback = Callable[[str, str | None], None]   # (event name, VLM answer or error)
@@ -23,6 +25,8 @@ class Session(Protocol):
     def end(self) -> bool: ...                    # stop where arms are (hold ending), no return move
     def ask(self, question: str) -> str: ...      # "queued" or a rejection reason, answer arrives as an event
     def episodes_recorded(self) -> int: ...       # -1 when not recording
+    def requests(self) -> int: ...                # observations sent to policy server so far, -1: local policy
+    def diagnose(self) -> str: ...                # remote engine state and where its worker waits, one line
     @property
     def failed(self) -> str | None: ...           # failure text once the session can't continue
     def close(self) -> None: ...
@@ -71,7 +75,11 @@ def encode_after_runs(cfg) -> bool:
 class LeRobotSession:
     """Builds the rollout context once (robot connected, policy loaded or server connected), then runs segments."""
 
-    def __init__(self, args: list[str], on_event: EventCallback, encode_after_run: bool = True):
+    def __init__(self, args: list[str], on_event: EventCallback, encode_after_run: bool = True,
+                 engine_log: str = ""):
+        """engine_log: file for LeRobot's remote inference and transport events (DEBUG), "" for none."""
+        if engine_log:
+            log_engine(engine_log)
         from lerobot.rollout import (
             build_rollout_context,
             create_strategy,
@@ -119,7 +127,7 @@ class LeRobotSession:
                 policy paused, segment stopped.
             The recording strategy then saves episode, LeRobot applies its segment-end hold (driver keeps last targets)
             and emits segment_ended.
-        
+
         False when no segment is running.
         """
         c = self.controller
@@ -139,6 +147,32 @@ class LeRobotSession:
         dataset = self.ctx.data.dataset   # None with base strategy (no recording)
         return int(dataset.meta.total_episodes) if dataset is not None else -1
 
+    def requests(self) -> int:
+        """Observations sent to policy server since the session opened (-1: local policy, nothing to count).
+
+        Runner's first-request check after a hold: tray lowers whose client never asked for actions.
+        """
+        client = getattr(self.ctx.policy.inference, "client", None)
+        return int(getattr(client, "_request_sequence", -1)) if client is not None else -1
+
+    def diagnose(self) -> str:
+        """Remote engine state and where its worker thread waits, for runner log (tray lowering stall)."""
+        engine = self.ctx.policy.inference
+        client, runtime, hold = (getattr(engine, a, None) for a in ("client", "runtime", "_hold"))
+        parts = [f"control={getattr(engine, '_control', '?')}",
+                 f"acked_generation={getattr(client, 'generation', '?')}",
+                 f"generation={getattr(runtime, 'generation', '?')}",
+                 f"active={getattr(runtime, 'active', '?')}", f"held={getattr(runtime, 'held', '?')}",
+                 f"pending={getattr(runtime, 'pending', '?') is not None}",
+                 f"hold_requested={getattr(hold, 'requested', '?')}", f"hold_ready={getattr(hold, 'ready', '?')}",
+                 f"present={getattr(client, 'present', '?')}", f"requests={self.requests()}"]
+        thread = getattr(engine, "_thread", None)
+        frame = sys._current_frames().get(thread.ident) if thread is not None and thread.ident else None
+        if frame is not None:
+            stack = reversed(traceback.extract_stack(frame)[-4:])
+            parts.append("worker at " + " < ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in stack))
+        return ", ".join(parts)
+
     @property
     def failed(self) -> str | None:
         return self.controller.failure_traceback if self.controller.failed else None
@@ -153,3 +187,26 @@ class LeRobotSession:
         self.controller.stop()
         self._serve.join(timeout=30.0)
         self.strategy.teardown(self.ctx)   # finalizes a recorded dataset
+
+
+def log_engine(path: str) -> None:
+    """Write remote inference and transport events (DEBUG) to path; session.py never calls init_logging.
+
+    Not propagated, so console keeps today's output; warnings and errors still reach stderr.
+    """
+    file = logging.FileHandler(Path(path).expanduser())
+    file.setLevel(logging.DEBUG)
+    file.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(threadName)s %(name)s %(levelname)s %(message)s",
+                                        "%H:%M:%S"))
+    console = logging.StreamHandler()
+    console.setLevel(logging.WARNING)
+    for name in ("lerobot.remote_inference", "lerobot.transport"):
+        log = logging.getLogger(name)
+        for old in [h for h in log.handlers if getattr(h, "engine_log", False)]:   # previous session's (a switch)
+            log.removeHandler(old)
+            old.close()
+        log.setLevel(logging.DEBUG)
+        log.propagate = False
+        for handler in (file, console):
+            handler.engine_log = True
+            log.addHandler(handler)
