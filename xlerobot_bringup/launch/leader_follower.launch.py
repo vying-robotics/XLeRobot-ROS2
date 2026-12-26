@@ -1,12 +1,14 @@
-"""Start XLeRobot driver and name-based leader/follower teleop.
+"""Start follower servo buses and name-based leader/follower teleop.
 
-    ros2 launch xlerobot_bringup leader_follower.launch.py                          # xlerobot_driver
-    ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=ros2_control   # ros2_control plugin
+    ros2 launch xlerobot_bringup leader_follower.launch.py                     # ros2_control plugin (default)
+    ros2 launch xlerobot_bringup leader_follower.launch.py hardware:=driver    # xlerobot_driver (fallback)
+    ros2 launch xlerobot_bringup leader_follower.launch.py use_driver:=false   # neither: the twin takes joint_commands
 
 hardware:=ros2_control: xlerobot_hardware's real_hardware.launch.py (driver_topics:=true) replaces driver:
 its twin_bridge turns joint_commands into /arms_controller/commands with the same LeRobot <-> URDF maths
 (xlerobot_hardware/config/twin_bridge.yaml) and publishes driver's joint_states and base_velocity back.
-mock_hardware:=true then only mocks the leaders (fake servo buses: port1 / port2)
+mock_hardware:=true mocks followers (driver's mock, whatever hardware says) and leaders: nothing real is opened.
+    The plugin on fake buses: xlerobot_hardware real_hardware.launch.py port1:= port2:= (test/cm_smoke.sh).
 """
 
 import os
@@ -42,7 +44,12 @@ def generate_launch_description() -> LaunchDescription:
     state_publish_rate = LaunchConfiguration("state_publish_rate")
     command_rate = LaunchConfiguration("command_rate")
     hardware = LaunchConfiguration("hardware")
-    ros2_control = PythonExpression(["'", hardware, "' == 'ros2_control'"])
+    # Followers: plugin unless hardware:=driver or mock_hardware:=true (driver's mock); none when use_driver:=false
+    use_driver = LaunchConfiguration("use_driver")
+    ros2_control = PythonExpression(["'", use_driver, "' == 'true' and '", hardware, "' == 'ros2_control' and '",
+                                     mock_hardware, "' != 'true'"])
+    driver = PythonExpression(["'", use_driver, "' == 'true' and ('", hardware, "' == 'driver' or '",
+                               mock_hardware, "' == 'true')"])
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
     hf_home = os.environ.get("HF_HOME", "~/.cache/huggingface")
     lerobot_home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(hf_home, "lerobot")
@@ -51,11 +58,11 @@ def generate_launch_description() -> LaunchDescription:
         [
             DeclareLaunchArgument("mock_hardware", default_value="false"),
             DeclareLaunchArgument("use_driver", default_value="true",
-                                  description="Start xlerobot_driver (false: something else, e.g. the MuJoCo twin, "
+                                  description="Start the follower buses (false: something else, e.g. the MuJoCo twin, "
                                               "takes joint_commands)"),
-            DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
-                                  description="Follower servo buses: xlerobot_driver, or the ros2_control plugin "
-                                              "(xlerobot_hardware)"),
+            DeclareLaunchArgument("hardware", default_value="ros2_control", choices=["driver", "ros2_control"],
+                                  description="Follower servo buses: ros2_control plugin (xlerobot_hardware), or "
+                                              "xlerobot_driver; mock_hardware:=true always uses the driver's mock"),
             DeclareLaunchArgument("calibration_file",
                                   default_value=os.path.join(lerobot_home,
                                                              "calibration/robots/xlerobot_2wheels/xlerobot.json"),
@@ -73,8 +80,7 @@ def generate_launch_description() -> LaunchDescription:
             Node(
                 package="xlerobot_driver",
                 executable="xlerobot_driver",
-                condition=IfCondition(PythonExpression(
-                    ["'", LaunchConfiguration("use_driver"), "' == 'true' and '", hardware, "' == 'driver'"])),
+                condition=IfCondition(driver),
                 parameters=[
                     driver_config,
                     {

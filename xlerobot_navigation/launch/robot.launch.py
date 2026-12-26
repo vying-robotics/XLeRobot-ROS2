@@ -1,19 +1,22 @@
-"""Robot for navigation: URDF (robot_state_publisher), xlerobot_driver + twist_mux, odometry (odom -> base_footprint).
+"""Robot for navigation: URDF (robot_state_publisher), servo buses + twist_mux, odometry (odom -> base_footprint).
     Sensor mounts (lidar_link, zed_*_camera_link) are in URDF (xlerobot_description)
 
-    ros2 launch xlerobot_navigation robot.launch.py                      # real robot, driven through twist_mux
-    ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware, for testing TF tree
+    ros2 launch xlerobot_navigation robot.launch.py                      # real robot, ros2_control, through twist_mux
+    ros2 launch xlerobot_navigation robot.launch.py hardware:=driver     # xlerobot_driver instead (fallback)
+    ros2 launch xlerobot_navigation robot.launch.py mock_hardware:=true  # no hardware (driver's mock), for the TF tree
     ros2 launch xlerobot_navigation robot.launch.py ekf:=true            # + front ZED gyro fused (EKF, config/ekf.yaml)
-    ros2 launch xlerobot_navigation robot.launch.py hardware:=ros2_control   # ros2_control plugin instead of the driver
     ros2 launch xlerobot_navigation robot.launch.py safety:=false        # no lidar proximity stop (bench tests)
     ros2 launch xlerobot_navigation robot.launch.py people:=true         # + safety layer 2 (zed.launch.py detect:=true)
 
-hardware:=ros2_control (xlerobot_hardware, docs/ros2_control.md):
+hardware:=ros2_control (default; xlerobot_hardware, docs/ros2_control.md):
     real_hardware.launch.py replaces driver, its own robot_state_publisher (real URDF) and wheel_odometry.py;
     twist_mux's cmd_vel is stamped onto diff_drive_controller, which publishes /odom
         (and odom -> base_footprint unless ekf:=true).
-driver_topics:=true keeps driver's topics (joint_commands, its joint_states and base_velocity) for policy and teleop.
-mock_hardware is driver-only
+    driver_topics:=true keeps driver's topics (joint_commands, its joint_states and base_velocity)
+        for policy and teleop, so skill runner and xlerobot_ros run unchanged.
+    Head servos (bus 1, ids 7-8) aren't in the plugin: set head before launching (bus 1 is held while it runs).
+hardware:=driver: xlerobot_driver + wheel_odometry.py, as before the switch.
+mock_hardware:=true always takes the driver's mock (nothing real is opened), whatever hardware says
 
 safety:=true (default), safety layer 1 (config/collision_monitor.yaml): twist_mux's output goes to cmd_vel_mux,
     and a Nav2 collision monitor passes it on to cmd_vel, slowing within 0.45 m
@@ -54,7 +57,7 @@ def generate_launch_description():
     safety = LaunchConfiguration("safety")
     people = LaunchConfiguration("people")
     people_on = PythonExpression(["'", safety, "' == 'true' and '", people, "' == 'true'"])
-    use_driver = PythonExpression(["'", hardware, "' == 'driver'"])
+    use_driver = PythonExpression(["'", hardware, "' == 'driver' or '", mock, "' == 'true'"])   # mock: driver's
     hardware_launch = Path(get_package_share_directory("xlerobot_hardware")) / "launch" / "real_hardware.launch.py"
     # Same calibration lookup as LeRobot and real_hardware.launch.py (HF_LEROBOT_HOME, else HF_HOME/lerobot)
     hf_home = os.environ.get("HF_HOME", "~/.cache/huggingface")
@@ -64,9 +67,9 @@ def generate_launch_description():
         DeclareLaunchArgument("mock_hardware", default_value="false"),
         DeclareLaunchArgument("ekf", default_value="false",
                               description="fuse the front ZED gyro (EKF publishes odom TF)"),
-        DeclareLaunchArgument("hardware", default_value="driver", choices=["driver", "ros2_control"],
-                              description="servo buses: xlerobot_driver, or the ros2_control plugin "
-                                          "(xlerobot_hardware)"),
+        DeclareLaunchArgument("hardware", default_value="ros2_control", choices=["driver", "ros2_control"],
+                              description="servo buses: ros2_control plugin (xlerobot_hardware), or "
+                                          "xlerobot_driver; mock_hardware:=true always uses the driver's mock"),
         DeclareLaunchArgument("composition", default_value="true", choices=["true", "false"],
                               description="collision monitor + its lifecycle manager in one process"),
         DeclareLaunchArgument("safety", default_value="true", choices=["true", "false"],

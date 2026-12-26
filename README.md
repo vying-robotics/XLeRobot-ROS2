@@ -25,7 +25,7 @@ Robot-specific values live in a profile package: calibration, udev rules, map, p
 | `xlerobot_interfaces` | `RunSkill` action, `SkillRun` status, `LabelRun` service |
 | `xlerobot_ui` | Foxglove bridge launch and layouts: map, cameras, teleop, skill buttons |
 
-Mobile base runs through `xlerobot_driver` by default. `hardware:=ros2_control` (in `robot.launch.py` and `leader_follower.launch.py`) switches to ros2_control plugin (`docs/ros2_control.md`).
+Servos (arms and base) run through ros2_control plugin by default (`xlerobot_hardware`, `docs/ros2_control.md`), with `xlerobot_driver`'s topics kept for the skill runner and teleop. `hardware:=driver` (in `robot.launch.py` and `leader_follower.launch.py`) goes back to `xlerobot_driver`; `mock_hardware:=true` always uses the driver's mock.
 
 | Folder | Contents |
 | --- | --- |

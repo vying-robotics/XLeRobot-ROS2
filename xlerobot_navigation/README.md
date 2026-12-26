@@ -20,7 +20,7 @@ source install/setup.bash
 | --- | --- |
 | `lidar.launch.py` | RPLIDAR on `/dev/rplidar` at 256000 baud via Slamtec's `sllidar_ros2`, Sensitivity mode → `/scan` (frame `lidar_link`, 10 Hz, 1800 beams). Also `/scan_filtered` (robot's own cart masked; default `filter:=true`) with robot masked (`config/lidar_filter.yaml`) |
 | `zed.launch.py` | Both ZEDs by serial number: `zed_front` (4 mm, 53676806) and `zed_rear` (2.2 mm, 56608510, starts 10 s later). `front:=false` / `rear:=false` start one. Their own tracking and TF are off (`config/zed_override.yaml`); images and depth are published at 960 × 600 |
-| `robot.launch.py` | URDF (robot_state_publisher), xlerobot_driver and twist_mux (`hardware:=ros2_control`: the ros2_control plugin, docs/ros2_control.md), wheel odometry (`odom` → `base_footprint`); the sensor mounts are in the URDF (`xlerobot_description`, measured poses and notes there). Arms aren't commanded. `mock_hardware:=true` runs without hardware |
+| `robot.launch.py` | Servo buses through the ros2_control plugin by default (docs/ros2_control.md: its robot_state_publisher, controllers, `diff_drive_controller` odometry on `/odom`, `odom` → `base_footprint`; `hardware:=driver`: xlerobot_driver, robot_state_publisher and wheel odometry as before; `mock_hardware:=true`: the driver's mock) and twist_mux; the sensor mounts are in the URDF (`xlerobot_description`, measured poses and notes there). Arms aren't commanded. `mock_hardware:=true` runs without hardware |
 | `mapping.launch.py` | `robot.launch.py` + `lidar.launch.py` + slam_toolbox (online async, `config/slam_toolbox.yaml`). Maps from `/scan_filtered` (robot masked) by default; `filter:=false` uses the raw `/scan` |
 
 TF tree: `map` → `odom` (slam_toolbox) → `base_footprint` (wheel odometry) → `base_link` → URDF links, `lidar_link`,
@@ -47,7 +47,7 @@ Watch from workstation in RViz: Fixed Frame `map`, displays Map `/map`, LaserSca
 
 ## Velocity commands (twist_mux)
 
-The driver (or, with `hardware:=ros2_control`, the stamper to `diff_drive_controller`) listens on `cmd_vel`.
+The stamper to `diff_drive_controller` (or, with `hardware:=driver`, the driver) listens on `cmd_vel`.
 twist_mux (`xlerobot_bringup/config/twist_mux.yaml`, started by `robot.launch.py`) feeds it through the collision
 monitor: `twist_mux -> cmd_vel_mux -> collision_monitor -> cmd_vel`. With `safety:=false`, twist_mux publishes
 `cmd_vel` directly.
