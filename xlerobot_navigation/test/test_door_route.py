@@ -37,6 +37,11 @@ def test_exits_before_entries_with_two_doors():
     assert [(x, y) for x, y, _ in route] == [(2.63, -1.20), (2.63, -2.34), (-1.0, -2.0), (-2.0, -2.0)]
 
 
+def test_unknown_start_gives_no_vias():
+    # go_to with map pose briefly unavailable passed None here and TypeError killed nav_skills
+    assert ns.door_route(BEDROOM, None, BED) == []
+
+
 def test_map_pose_heading():
     p = ns.map_pose(1.0, 2.0, 90.0)
     assert (p.header.frame_id, p.pose.position.x, p.pose.position.y) == ("map", 1.0, 2.0)

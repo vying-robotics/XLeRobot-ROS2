@@ -63,7 +63,10 @@ def door_route(doors: dict, start, goal) -> list:
     """Return via poses (x, y, yaw deg) through doors between start and goal (x, y): exits first, then entries.
 
     doors: name -> ((x_out, y_out), (x_in, y_in), region box); crossing one passes both its points along its axis.
+    start None (no map pose): no vias.
     """
+    if start is None:
+        return []
     exits, entries = [], []
     for (xo, yo), (xi, yi), box in doors.values():
         yaw_in = math.degrees(math.atan2(yi - yo, xi - xo))
@@ -214,9 +217,11 @@ class NavSkills(Node):
         return self.start(res, "undock", UndockRobot.Goal(dock_type=self.dock_type), "undock")
 
     def on_go_to(self, name: str, res):
-        dist = self.distance_to_dock()
-        if dist is None:
+        xy = self.robot_xy()   # once: a second lookup can miss its window under load and crash the node
+        if xy is None:
             return self.reply(res, False, f"go_to {name} refused: no map pose (is localization running?)")
+
+        dist = math.hypot(xy[0] - self.dock_xy[0], xy[1] - self.dock_xy[1])
         if self.pose_std is None or self.pose_std > self.max_pose_std:
             std = "unknown" if self.pose_std is None else f"{self.pose_std:.2f} m"
             return self.reply(res, False,
@@ -224,7 +229,8 @@ class NavSkills(Node):
         if dist < self.keep_out:
             return self.reply(res, False, f"go_to {name} refused: {dist:.2f} m from the dock, undock first")
         x, y, yaw_deg = self.places[name]
-        vias = door_route(self.doors, self.robot_xy(), (x, y))
+
+        vias = door_route(self.doors, xy, (x, y))
         if vias:
             self.get_logger().info(f"go_to {name}: through {len(vias) // 2} door(s) via {vias}")
             goal = NavigateThroughPoses.Goal(poses=[map_pose(*v) for v in vias] + [map_pose(x, y, yaw_deg)])
