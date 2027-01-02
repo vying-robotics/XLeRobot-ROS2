@@ -3,8 +3,10 @@
 //   Joints, interfaces, and controllers are the twin's (xlerobot_description/urdf/xlerobot_ros2_control.xacro)
 //   Units match Python stack exactly (conversions.hpp), so policies, datasets ,and twin see the same angles
 //   Never writes EEPROM: gains and operating modes set by LeRobot's configure are checked on activate instead
+//   Servo health (load, voltage, temperature, status, current) as extra state interfaces, at a low rate
 #pragma once
 
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -41,6 +43,13 @@ struct ServoJoint
   double command{0.0};
   // last read, LeRobot units (degrees / percent), for the step bound
   double lerobot_position{0.0};
+  // servo health (extra state interfaces load, voltage, temperature, status, current), read every
+  //   health_every cycles, one bus at a time; NaN until the first read
+  double load{std::numeric_limits<double>::quiet_NaN()};          // % of max torque, signed
+  double voltage{std::numeric_limits<double>::quiet_NaN()};       // V
+  double temperature{std::numeric_limits<double>::quiet_NaN()};   // deg C
+  double status{std::numeric_limits<double>::quiet_NaN()};        // error bits
+  double current{std::numeric_limits<double>::quiet_NaN()};       // A
 };
 
 class XLeRobotSystem : public hardware_interface::SystemInterface
@@ -68,6 +77,7 @@ private:
   std::vector<uint8_t> ids(int bus_index) const;
   bool check_eeprom();
   bool read_states(double dt);
+  bool read_health(int bus_index);   // false if any servo didn't answer (the others are updated)
   bool send_torque(bool enabled);
   bool stop_wheels();
 
@@ -80,6 +90,10 @@ private:
   int bus2_acceleration_{254};
   bool disable_torque_on_deactivate_{true};
   int consecutive_failures_{0};
+  int health_every_{25};     // read cycles between health reads (alternating buses); 0 = off, no extra interfaces
+  int health_cycle_{0};
+  int health_bus_{1};
+  int health_failures_{0};
 };
 
 }  // namespace xlerobot_hardware

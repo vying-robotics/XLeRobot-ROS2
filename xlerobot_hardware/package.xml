@@ -33,6 +33,7 @@
 
   <test_depend>ament_cmake_flake8</test_depend>
   <test_depend>ament_cmake_pep257</test_depend>
+  <test_depend>control_msgs</test_depend>   <!-- test/cm_check.py: /dynamic_joint_states -->
 
   <export>
     <build_type>ament_cmake</build_type>

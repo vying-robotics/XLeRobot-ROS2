@@ -66,6 +66,7 @@
           <param name="check_eeprom">true</param>
           <param name="bus2_acceleration">254</param>               <!-- RAM; LeRobot's configure writes it on bus 2 only -->
           <param name="disable_torque_on_deactivate">true</param>   <!-- as xlerobot_driver (disable_torque_on_disconnect) -->
+          <param name="health_every">25</param>                    <!-- read cycles between servo health reads (load, voltage, temperature, status, current), buses alternating: each bus every 1 s at 50 Hz; 0 = off -->
         </hardware>
         <xacro:xlerobot_rc_arm hardware="${hardware}" side="left" chain="L" bus="1"/>
         <xacro:xlerobot_rc_arm hardware="${hardware}" side="right" chain="R" bus="2"/>

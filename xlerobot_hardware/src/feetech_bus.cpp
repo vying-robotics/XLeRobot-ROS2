@@ -93,6 +93,20 @@ int from_word(const uint8_t * bytes)
 
 }  // namespace protocol
 
+ServoHealth decode_health(const uint8_t * bytes)
+{
+  const auto at = [bytes](uint8_t address) {return bytes + (address - reg::kPresentLoad);};
+  const auto le16 = [](const uint8_t * b) {return static_cast<uint16_t>(b[0] | (b[1] << 8));};
+  ServoHealth h;
+
+  h.load = protocol::decode_sign_magnitude(le16(at(reg::kPresentLoad)), 10) * 0.1;
+  h.voltage = *at(reg::kPresentVoltage) * 0.1;
+  h.temperature = *at(reg::kPresentTemperature);
+  h.status = *at(reg::kStatus);
+  h.current = protocol::from_word(at(reg::kPresentCurrent)) * 0.0065;
+  return h;
+}
+
 namespace
 {
 speed_t baud_constant(int baudrate)

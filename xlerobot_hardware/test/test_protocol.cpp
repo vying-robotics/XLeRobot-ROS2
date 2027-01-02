@@ -47,3 +47,27 @@ TEST(Protocol, ParseStatusWaitsForCompletePacket)
   EXPECT_FALSE(protocol::parse_status(partial, pos).has_value());
   EXPECT_EQ(pos, 0u);
 }
+
+TEST(Protocol, DecodeHealth)
+{
+  // Registers 60-70 as one sync read returns them: load, voltage, temperature, (64), status, (66-68), current
+  std::vector<uint8_t> bytes(kHealthLength, 0);
+  const auto put16 = [&bytes](uint8_t address, uint16_t v) {
+      bytes[address - reg::kPresentLoad] = v & 0xFF;
+      bytes[address - reg::kPresentLoad + 1] = v >> 8;
+    };
+  put16(reg::kPresentLoad, 0x0400 | 250);   // direction bit 10 set: -25.0 %
+  bytes[reg::kPresentVoltage - reg::kPresentLoad] = 121;
+  bytes[reg::kPresentTemperature - reg::kPresentLoad] = 35;
+  bytes[reg::kStatus - reg::kPresentLoad] = 0x20;   // an error bit
+  put16(reg::kPresentCurrent, 20);
+  auto h = decode_health(bytes.data());
+  EXPECT_DOUBLE_EQ(h.load, -25.0);
+  EXPECT_DOUBLE_EQ(h.voltage, 12.1);
+  EXPECT_DOUBLE_EQ(h.temperature, 35.0);
+  EXPECT_DOUBLE_EQ(h.status, 32.0);
+  EXPECT_DOUBLE_EQ(h.current, 0.13);
+  put16(reg::kPresentLoad, 1000);   // full load, positive direction
+  EXPECT_DOUBLE_EQ(decode_health(bytes.data()).load, 100.0);
+  EXPECT_EQ(kHealthLength, 11);
+}

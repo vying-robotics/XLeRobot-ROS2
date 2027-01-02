@@ -1,5 +1,6 @@
 // XLeRobotSystem through its lifecycle on two fake buses (pseudo-terminals): init, configure (ping), activate
-//   (EEPROM check, goals = present, torque on), read / write in URDF units, step bound, wheels, deactivate
+//   (EEPROM check, goals = present, torque on), read / write in URDF units, step bound, wheels, deactivate,
+//   servo health (extra state interfaces, read at a low rate on alternating buses)
 //   Calibration and joint map come from the fixture (the robot's LeRobot calibration and twin_bridge.yaml)
 #include <gtest/gtest.h>
 #include <unistd.h>
@@ -188,7 +189,7 @@ TEST_F(SystemTest, ConfigureFailsWhenServoMissing)
 TEST_F(SystemTest, ActivateHoldsPresentPoseAndNeverWritesEeprom)
 {
   bring_up();
-  EXPECT_EQ(states_.size(), 28u);
+  EXPECT_EQ(states_.size(), 98u);   // 14 joints x (position, velocity + 5 health interfaces, on by default)
   EXPECT_EQ(commands_.size(), 14u);
   EXPECT_FALSE(bus1_->any_eeprom_write());
   EXPECT_FALSE(bus2_->any_eeprom_write());
@@ -269,4 +270,56 @@ TEST_F(SystemTest, WheelsAsPluginAndStopOnDeactivate)
   EXPECT_EQ(bus2_->get_word(9, reg::kGoalVelocity), 0);
   EXPECT_EQ(bus2_->get_word(10, reg::kGoalVelocity), 0);
   EXPECT_EQ(bus1_->get(1, reg::kTorqueEnable), 0);
+}
+
+TEST_F(SystemTest, HealthOffExportsOnlyPositionAndVelocity)
+{
+  info_.hardware_parameters["health_every"] = "0";
+  bring_up();
+  EXPECT_EQ(states_.size(), 28u);
+  EXPECT_TRUE(std::isnan(state("Elbow_L").voltage));
+}
+
+TEST_F(SystemTest, HealthOnActivateThenEveryNCyclesAlternatingBuses)
+{
+  info_.hardware_parameters["health_every"] = "2";
+  for (uint8_t id = 1; id <= 6; ++id) {
+    bus1_->set(id, reg::kPresentVoltage, 121);
+    bus2_->set(id, reg::kPresentVoltage, 122);
+  }
+  for (uint8_t id : {9, 10}) {
+    bus2_->set(id, reg::kPresentVoltage, 122);
+  }
+  bus1_->set(3, reg::kPresentLoad, 0xFA);       // 250 ...
+  bus1_->set(3, reg::kPresentLoad + 1, 0x04);   // ... with direction bit 10: -25.0 %
+  bus1_->set(3, reg::kPresentTemperature, 35);
+  bus1_->set(3, reg::kPresentCurrent, 20);      // 0.13 A
+  bring_up();
+  EXPECT_EQ(states_.size(), 98u);
+  int health = 0;
+  for (const auto & s : states_) {
+    health += s.get_prefix_name() == "Elbow_L" && s.get_interface_name() != HW_IF_POSITION &&
+      s.get_interface_name() != HW_IF_VELOCITY;
+  }
+  EXPECT_EQ(health, 5);
+  // Activate reads both buses' health
+  EXPECT_DOUBLE_EQ(state("Elbow_L").voltage, 12.1);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").load, -25.0);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").temperature, 35.0);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").current, 0.13);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").status, 0.0);
+  EXPECT_DOUBLE_EQ(state("left_wheel_joint").voltage, 12.2);
+  // Then every 2nd read, buses alternating: bus 1 on read 2, bus 2 on read 4
+  bus1_->set(3, reg::kPresentVoltage, 118);
+  bus2_->set(3, reg::kPresentVoltage, 117);
+  const auto read = [this] {return system_.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.02));};
+  ASSERT_EQ(read(), hardware_interface::return_type::OK);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").voltage, 12.1);
+  ASSERT_EQ(read(), hardware_interface::return_type::OK);
+  EXPECT_DOUBLE_EQ(state("Elbow_L").voltage, 11.8);
+  EXPECT_DOUBLE_EQ(state("Elbow_R").voltage, 12.2);
+  ASSERT_EQ(read(), hardware_interface::return_type::OK);
+  ASSERT_EQ(read(), hardware_interface::return_type::OK);
+  EXPECT_DOUBLE_EQ(state("Elbow_R").voltage, 11.7);
+  EXPECT_FALSE(bus1_->any_eeprom_write());
 }

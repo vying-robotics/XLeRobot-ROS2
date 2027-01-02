@@ -34,10 +34,12 @@ What the plugin does in each lifecycle step:
 | init | Loads the LeRobot calibration and `twin_bridge.yaml`; checks every joint's bus, id and motor |
 | configure | Opens both buses (1 Mbaud), checks every servo answers as an STS3215 |
 | activate | Checks the gains and modes LeRobot set (refuses on a mismatch), sets goals = present positions, torque on: **nothing moves** |
-| read / write | One sync read and one sync write per bus per cycle; arm targets limited to ±15° from the last reading |
+| read / write | One sync read and one sync write per bus per cycle. Arm targets limited to ±15° from the last reading. Every `health_every` cycles (25) one extra sync read of the servo health registers on one bus, buses alternating: each bus once a second at 50 Hz |
 | deactivate | Wheels stop, torque off (arms go limp) |
 
 The plugin never writes the servos' stored settings (gains, modes, calibration, ids).
+
+**Servo health.** Besides position and velocity, every joint exports `load` (% of max torque, signed), `voltage` (V), `temperature` (°C), `status` (the servo's error bits, 0 = none) and `current` (A), read at a low rate (registers 60-70, one bus per health read). `joint_state_broadcaster` publishes them on `/dynamic_joint_states`. `/joint_states` keeps position and velocity only. Hardware parameter `health_every` (xacro, default 25; 0 = off, no extra interfaces). A failed health read only warns (first and every 50th), it never fails the control read. Scales: voltage as `check_voltage.py` (0.1 V per step), load (0.1 % per step, direction at bit 10), and current (6.5 mA per step) from Feetech's STS memory table.
 
 **Driver topics.** The policy (`xlerobot_ros`), skill runner and leader-arm teleop speak `xlerobot_driver`'s topics. `driver_topics:=true` (on whenever `robot.launch.py` or `leader_follower.launch.py` run with `hardware:=ros2_control`) adds `twin_bridge` (`xlerobot_hardware/scripts`): `joint_commands` → `arms_controller`, and the driver's `joint_states` (driver names and units) and `base_velocity` back at 30 Hz, so they run unchanged. The plugin's URDF-named states then move to `/joint_state_broadcaster/joint_states`: with both on `/joint_states`, the extra traffic slowed the policy's inference about 4× (pauses between action chunks ~4 s instead of ~1 s).
 
@@ -119,6 +121,7 @@ Before first session on the default path: robot docked, on battery, supervised; 
 | Map loop | Every room of the map and back to dock by voice or Foxglove | AMCL holds, docks first time |
 | Leader teleop | `leader_follower.launch.py`, slow then normal moves | Same as driver or smoother |
 | Skill runner | `run_hardware.sh` + runner on the live profile, 8 trials of a live skill at its demo layouts | Within live model's last score |
+| Servo health | `ros2 topic echo /dynamic_joint_states --once` with the stack running | Voltages as `check_voltage.py` reads them, temperatures plausible; at rest, load and current near 0; pushing a held joint one way then the other flips load's sign |
 | Fallback | `HARDWARE=driver nav_up.sh` and `run_driver.sh` once | Both still work |
 
 ## Open questions (needs robot)
@@ -133,4 +136,4 @@ The default path keeps the robot-proven adapters. Retiring them, once the checks
 - **`twin_bridge` (driver topics).** `xlerobot_ros` would command `/arms_controller/commands` (URDF order and radians) and read URDF `/joint_states` itself, with the same LeRobot ↔ URDF maths (`twin_bridge.yaml`); policies and datasets stay in LeRobot units (degrees, gripper percent), so conversion moves into `xlerobot_ros`, not into the models. Then URDF states can go back to `/joint_states` (no driver-named copy). Leader teleop: `leader_follower` would publish to controller directly. Keep `hardware:=driver` working until policy check passes on the new path.
 - **`wheel_odometry.py`.** Already unused on the ros2_control path (`diff_drive_controller` publishes `/odom`); remove it with the driver path, not before.
 - **The stamper.** Stays while twist_mux and Nav2 publish plain `Twist`; drop it only if whole stack moves to stamped velocities.
-- **Head and voltage.** Optional: head servos as position interfaces on bus 1 (then no separate head step), and bus voltage as a state interface or diagnostics topic (then voltage check needn't stop the stack).
+- **Head and voltage.** Optional: head servos as position interfaces on bus 1. Bus voltage is a state interface now (servo health): a voltage check reading `/dynamic_joint_states` would let it run without stopping the stack.

@@ -25,7 +25,30 @@ constexpr uint8_t kGoalPosition = 42;     // RAM, 2 bytes, sign-magnitude
 constexpr uint8_t kGoalVelocity = 46;     // RAM, 2 bytes, sign-magnitude
 constexpr uint8_t kPresentPosition = 56;  // 2 bytes, sign-magnitude; Present_Velocity follows at 58
 constexpr uint8_t kPresentVelocity = 58;  // 2 bytes, sign-magnitude
+// Health registers, read together (kPresentLoad .. kPresentCurrent + 1) at a low rate:
+//   addresses as LeRobot 0.7's table, scales from Feetech's STS memory table (LeRobot reads them raw)
+constexpr uint8_t kPresentLoad = 60;         // 2 bytes: 0.1 % of max torque per step, direction at bit 10
+constexpr uint8_t kPresentVoltage = 62;      // 0.1 V per step (as xlerobot-tools' check_voltage.py)
+constexpr uint8_t kPresentTemperature = 63;  // deg C
+constexpr uint8_t kStatus = 65;              // error bits (0 = none)
+constexpr uint8_t kPresentCurrent = 69;      // 2 bytes: 6.5 mA per step
 }  // namespace reg
+
+// 11 bytes, registers 60-70
+constexpr uint8_t kHealthLength = reg::kPresentCurrent + 2 - reg::kPresentLoad;
+
+// One servo's health registers in SI units and percent
+struct ServoHealth
+{
+  double load{0.0};          // % of max torque, signed
+  double voltage{0.0};       // V
+  double temperature{0.0};   // deg C
+  double status{0.0};        // Status error bits as a number
+  double current{0.0};       // A
+};
+
+// bytes: kHealthLength bytes from register 60 on (a sync read of reg::kPresentLoad)
+ServoHealth decode_health(const uint8_t * bytes);
 
 constexpr uint16_t kSts3215ModelNumber = 777;
 constexpr uint8_t kBroadcastId = 0xFE;

@@ -21,6 +21,13 @@ namespace
 {
 const rclcpp::Logger kLogger = rclcpp::get_logger("XLeRobotSystem");
 constexpr int kMaxConsecutiveFailures = 3;   // bus timeouts tolerated in a row before ros2_control gets an error
+constexpr int kHealthWarnEvery = 50;         // health-read failures: warn on the first and every 50th
+// Extra state interfaces (servo health): custom names, so /dynamic_joint_states carries them, /joint_states doesn't
+constexpr const char * kIfLoad = "load";
+constexpr const char * kIfVoltage = "voltage";
+constexpr const char * kIfTemperature = "temperature";
+constexpr const char * kIfStatus = "status";
+constexpr const char * kIfCurrent = "current";
 
 // twin_bridge.yaml order of the 12 arm joints (its signs / offsets lists)
 const std::vector<std::string> kArmJoints = {
@@ -56,6 +63,11 @@ CallbackReturn XLeRobotSystem::on_init(const hardware_interface::HardwareCompone
     check_eeprom_ = param(info, "check_eeprom", "true") == "true";
     bus2_acceleration_ = std::stoi(param(info, "bus2_acceleration", "254"));
     disable_torque_on_deactivate_ = param(info, "disable_torque_on_deactivate", "true") == "true";
+    health_every_ = std::stoi(param(info, "health_every", "25"));
+    if (health_every_ < 0) {
+      RCLCPP_ERROR(kLogger, "health_every must be >= 0 (0 = off)");
+      return CallbackReturn::ERROR;
+    }
     std::stringstream pid(param(info, "expected_pid", "16,43,0"));
     char comma;
     pid >> expected_p_ >> comma >> expected_d_ >> comma >> expected_i_;
@@ -255,6 +267,29 @@ bool XLeRobotSystem::read_states(double dt)
   return true;
 }
 
+bool XLeRobotSystem::read_health(int b)
+{
+  std::map<uint8_t, std::vector<uint8_t>> data;
+  const bool ok = bus(b).sync_read(reg::kPresentLoad, kHealthLength, ids(b), &data);
+  for (auto & j : joints_) {
+    const auto it = data.find(j.id);
+    if (j.bus != b || it == data.end()) {
+      continue;
+    }
+    const ServoHealth h = decode_health(it->second.data());
+    j.load = h.load;
+    j.voltage = h.voltage;
+    j.temperature = h.temperature;
+    j.status = h.status;
+    j.current = h.current;
+  }
+  if (!ok && health_failures_++ % kHealthWarnEvery == 0) {
+    RCLCPP_WARN(kLogger, "health read on bus %d: %s (control reads unaffected; %d failed so far)", b,
+      bus(b).last_error().c_str(), health_failures_);
+  }
+  return ok;
+}
+
 bool XLeRobotSystem::send_torque(bool enabled)
 {
   for (int b = 1; b <= 2; ++b) {
@@ -296,6 +331,12 @@ CallbackReturn XLeRobotSystem::on_activate(const rclcpp_lifecycle::State &)
   }
   if (!read_states(0.0)) {
     return CallbackReturn::ERROR;
+  }
+  if (health_every_ > 0) {   // first health values right away (failure only warns)
+    read_health(1);
+    read_health(2);
+    health_cycle_ = 0;
+    health_bus_ = 1;
   }
   // Goals = present positions before torque on: nothing moves on activation
   for (int b = 1; b <= 2; ++b) {
@@ -341,6 +382,13 @@ std::vector<hardware_interface::StateInterface> XLeRobotSystem::export_state_int
   for (auto & j : joints_) {
     out.emplace_back(j.name, hardware_interface::HW_IF_POSITION, &j.position);
     out.emplace_back(j.name, hardware_interface::HW_IF_VELOCITY, &j.velocity);
+    if (health_every_ > 0) {
+      out.emplace_back(j.name, kIfLoad, &j.load);
+      out.emplace_back(j.name, kIfVoltage, &j.voltage);
+      out.emplace_back(j.name, kIfTemperature, &j.temperature);
+      out.emplace_back(j.name, kIfStatus, &j.status);
+      out.emplace_back(j.name, kIfCurrent, &j.current);
+    }
   }
   return out;
 }
@@ -356,11 +404,18 @@ std::vector<hardware_interface::CommandInterface> XLeRobotSystem::export_command
 
 return_type XLeRobotSystem::read(const rclcpp::Time &, const rclcpp::Duration & period)
 {
-  if (read_states(period.seconds())) {
-    consecutive_failures_ = 0;
-    return return_type::OK;
+  if (!read_states(period.seconds())) {
+    return ++consecutive_failures_ > kMaxConsecutiveFailures ? return_type::ERROR : return_type::OK;
   }
-  return ++consecutive_failures_ > kMaxConsecutiveFailures ? return_type::ERROR : return_type::OK;
+  consecutive_failures_ = 0;
+  // Health: one extra sync read on one bus every health_every cycles, buses alternating (each every 2x health_every);
+  //   its failures never fail the control read
+  if (health_every_ > 0 && ++health_cycle_ >= health_every_) {
+    health_cycle_ = 0;
+    read_health(health_bus_);
+    health_bus_ = 3 - health_bus_;
+  }
+  return return_type::OK;
 }
 
 return_type XLeRobotSystem::write(const rclcpp::Time &, const rclcpp::Duration &)

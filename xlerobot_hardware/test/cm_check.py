@@ -1,10 +1,11 @@
-"""Checks for cm_smoke.sh: controllers active, /joint_states from the fake servos, arm command reaches the buses.
+"""Checks for cm_smoke.sh: controllers active, /joint_states, servo health, arm command reaches the buses.
 
     python3 cm_check.py   (with real_hardware.launch.py running on fake buses)
 """
 import sys
 import time
 
+from control_msgs.msg import DynamicJointState
 from controller_manager_msgs.srv import ListControllers
 from geometry_msgs.msg import TwistStamped
 import rclpy
@@ -13,6 +14,7 @@ from std_msgs.msg import Float64MultiArray
 
 ARMS = [f"{j}_{c}" for c in "LR" for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
 CONTROLLERS = {"joint_state_broadcaster", "arms_controller", "diff_drive_controller"}
+HEALTH = {"load", "voltage", "temperature", "status", "current"}   # XLeRobotSystem's extra state interfaces
 
 
 def wait_for(node, check, timeout, what):
@@ -49,6 +51,14 @@ def main():
              "/joint_states with all 14 joints")
     start = [latest[j] for j in ARMS]
     print("joint states:", ", ".join(f"{j} {latest[j]:+.3f}" for j in ARMS[:3]), "...")
+
+    health = {}   # joint -> its interface names on /dynamic_joint_states
+    node.create_subscription(DynamicJointState, "dynamic_joint_states", lambda m: health.update(
+        {j: set(v.interface_names) for j, v in zip(m.joint_names, m.interface_values)}), 10)
+    joints = ARMS + ["left_wheel_joint", "right_wheel_joint"]
+    wait_for(node, lambda: all(HEALTH <= health.get(j, set()) for j in joints), 10,
+             f"/dynamic_joint_states with {sorted(HEALTH)} for all 14 joints")
+    print(f"servo health on /dynamic_joint_states: {sorted(HEALTH)} for all 14 joints")
 
     # Arms: Elbow_R +0.05 rad, everything else held where it is
     target = list(start)
